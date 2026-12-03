@@ -136,6 +136,19 @@ Run tests with coverage:
 make test-coverage
 ```
 
+Run parser fuzz tests (30 seconds per target by default):
+```bash
+make fuzz
+```
+
+Run them longer:
+```bash
+make fuzz FUZZ_TIME=5m
+```
+
+If CI finds a failing input, download its target's `fuzz-inputs-<target>` artifact and
+copy its contents into the package's `testdata/fuzz/<target>/` directory to reproduce it.
+
 ### Running Benchmarks
 
 Run all benchmarks:

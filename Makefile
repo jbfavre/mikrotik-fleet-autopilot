@@ -1,9 +1,10 @@
-.PHONY: help build test test-coverage test-verbose clean install lint fmt vet check-fmt run dev
+.PHONY: help build test test-coverage test-verbose fuzz clean install lint fmt vet check-fmt run dev
 
 # Binary name
 BINARY_NAME=mikrotik-fleet-autopilot
 BUILD_DIR=bin
 GO=go
+FUZZ_TIME?=30s
 SHARED_TEST_PACKAGES=common/sshmocks_test
 TEST_PKGS = $(shell $(GO) list ./... | grep -v "$(SHARED_TEST_PACKAGES)")
 
@@ -46,6 +47,10 @@ test-verbose:
 test-benchmark: ## Run benchmarks
 	@echo "Running benchmarks..."
 	$(GO) test -bench=. $(TEST_PKGS)
+
+fuzz: ## Run parser fuzz targets (override FUZZ_TIME for longer runs)
+	$(GO) test ./common/mndp -run='^$$' -fuzz='^FuzzParsePacket$$' -fuzztime=$(FUZZ_TIME)
+	$(GO) test ./common/lldp -run='^$$' -fuzz='^FuzzParseNeighbors$$' -fuzztime=$(FUZZ_TIME)
 
 test-coverage: ## Run tests with coverage report
 	@echo "Running tests with coverage..."

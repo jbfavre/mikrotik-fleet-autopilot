@@ -136,6 +136,16 @@ Run tests with coverage:
 make test-coverage
 ```
 
+Run parser fuzz tests (30 seconds per target by default):
+```bash
+make fuzz
+```
+
+Run them longer:
+```bash
+make fuzz FUZZ_TIME=5m
+```
+
 ### Running Benchmarks
 
 Run all benchmarks:

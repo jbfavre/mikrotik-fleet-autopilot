@@ -20,6 +20,20 @@ func loadFixture(t *testing.T, filename string) string {
 
 // Unit Tests
 
+func FuzzParseNeighbors(f *testing.F) {
+	f.Add(`[admin@router1] > /ip/neighbor/print detail
+ 0 interface=sfp-sfpplus3,br-lan identity="router30" platform="MikroTik"`)
+	f.Add(` 0 identity="unterminated`)
+	f.Add("")
+
+	f.Fuzz(func(t *testing.T, raw string) {
+		result, err := ParseNeighbors(raw)
+		if err == nil && result == nil {
+			t.Fatal("ParseNeighbors() returned a nil result without an error")
+		}
+	})
+}
+
 func TestTokenizeKeyValue_QuotedValue(t *testing.T) {
 	record := `identity="router30-rb4011.jbfav.re" platform="MikroTik"`
 	fields, err := tokenizeKeyValue(record)

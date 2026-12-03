@@ -52,6 +52,23 @@ func buildTestPacket(mac []byte, identity, version, platform string, uptime uint
 	return pkt
 }
 
+func FuzzParsePacket(f *testing.F) {
+	f.Add(buildTestPacket(
+		[]byte{0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF},
+		"router.home", "7.16.2", "MikroTik", 3600, "some-id", "RB4011",
+		[]byte{192, 168, 1, 1}, nil,
+	))
+	f.Add([]byte{0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x06, 0xAA})
+	f.Add([]byte{})
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		device, err := ParsePacket(data)
+		if err == nil && (device == nil || device.MACAddress == "" || device.Identity == "") {
+			t.Fatalf("ParsePacket() returned an invalid device without an error: %#v", device)
+		}
+	})
+}
+
 func TestParsePacket_FullValidResponse(t *testing.T) {
 	mac := []byte{0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF}
 	ipv4 := []byte{192, 168, 1, 1}

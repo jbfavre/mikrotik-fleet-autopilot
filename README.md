@@ -146,6 +146,9 @@ Run them longer:
 make fuzz FUZZ_TIME=5m
 ```
 
+If CI finds a failing input, download its target's `fuzz-inputs-<target>` artifact and
+copy its contents into the package's `testdata/fuzz/<target>/` directory to reproduce it.
+
 ### Running Benchmarks
 
 Run all benchmarks:

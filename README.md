@@ -119,9 +119,61 @@ mikrotik-fleet-autopilot --host router1 updates --updates-apply
 
 ## Building
 
+With the Go version specified in `go.mod` installed, build for the current host:
+
 ```bash
 make build
+./bin/mikrotik-fleet-autopilot --version
 ```
+
+`go build .` and `make install` are also available. Ordinary Go and Makefile
+builds report `0.1.0`; tagged release binaries report the exact Git tag.
+The existing Makefile `VERSION`, `COMMIT`, and `BUILD_TIME` linker flags do
+not change the reported CLI version.
+
+### Release snapshots
+
+Install GoReleaser v2.12.7 and run:
+
+```bash
+goreleaser check
+goreleaser release --snapshot --clean
+```
+
+Snapshots work without tags or publishing credentials and do not create a
+release. They report a non-release version containing the commit hash.
+`--clean` removes the GoReleaser output directory `dist/` before building;
+do not keep unrelated files there.
+
+The standalone binary assets support these six targets:
+
+| OS | Architectures |
+| --- | --- |
+| Linux | amd64, arm64 |
+| macOS (`darwin`) | amd64, arm64 |
+| Windows | amd64, arm64 |
+
+Assets are named `mikrotik-fleet-autopilot_<version>_<os>_<arch>`, with
+`.exe` appended on Windows. The version in the asset name omits the tag's
+leading `v`. `checksums.txt` contains SHA-256 checksums for all six binaries;
+for example, on Linux run `cd dist && sha256sum -c checksums.txt`.
+Cross-compilation does not verify discovery behavior on each target platform.
+
+### Publishing a release
+
+After merging and validating the desired commit, create and push a semantic
+version tag, for example:
+
+```bash
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+The tag-triggered workflow creates a GitHub **draft** release with the six
+binaries and checksums. Prerelease tags such as `v1.2.3-rc.1` are marked as
+prereleases. Review the workflow, draft notes, assets, and checksums before
+publishing the draft manually. End-to-end draft creation requires a real tag
+push; a local snapshot does not test GitHub publishing.
 
 ## Development
 

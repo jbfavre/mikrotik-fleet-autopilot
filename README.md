@@ -156,8 +156,11 @@ The standalone binary assets support these six targets:
 Assets are named `mikrotik-fleet-autopilot_<version>_<os>_<arch>`, with
 `.exe` appended on Windows. The version in the asset name omits the tag's
 leading `v`. `checksums.txt` contains SHA-256 checksums for all six binaries;
-for example, on Linux run `cd dist && sha256sum -c checksums.txt`.
-Cross-compilation does not verify discovery behavior on each target platform.
+download the assets and manifest into the same directory and run
+`sha256sum -c checksums.txt` on Linux to verify them. In a local snapshot,
+the binaries are in target-specific subdirectories of `dist/`; `dist/artifacts.json`
+maps the release asset names to their local paths. Cross-compilation does not
+verify discovery behavior on each target platform.
 
 ### Publishing a release
 

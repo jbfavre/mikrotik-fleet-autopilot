@@ -44,5 +44,6 @@ jobs:
         with:
           version: v2.12.7
           args: release --clean --skip=publish
-        env:
+env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }}

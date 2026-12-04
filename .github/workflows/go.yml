@@ -107,3 +107,21 @@ jobs:
           printf 'Expected "%s", got "%s"\n' "$expected" "$actual" >&2
           exit 1
         fi
+        tmp=$(mktemp -d)
+        trap 'rm -rf "$tmp"' EXIT
+        for os in linux darwin windows; do
+          for target_arch in amd64 arm64; do
+            suffix=""
+            if [ "$os" = windows ]; then suffix=".exe"; fi
+            asset="mikrotik-fleet-autopilot_0.0.0-snapshot-${short_commit}_${os}_${target_arch}${suffix}"
+            path=$(jq -er --arg name "$asset" --arg os "$os" --arg arch "$target_arch" \
+              '[.[] | select(.name == $name and .goos == $os and .goarch == $arch and .extra.Format == "binary") | .path]
+               | if length == 1 then .[0] else error("expected exactly one artifact: " + $name) end' dist/artifacts.json)
+            test -f "$path"
+            ln -s "$(pwd)/$path" "$tmp/$asset"
+            printf '%s\n' "$asset" >> "$tmp/expected"
+          done
+        done
+        diff -u <(sort "$tmp/expected") <(awk '{print $2}' dist/checksums.txt | sort)
+        cp dist/checksums.txt "$tmp/checksums.txt"
+        (cd "$tmp" && sha256sum --strict -c checksums.txt)

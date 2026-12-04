@@ -98,7 +98,7 @@ jobs:
     - name: "Validate release configuration and snapshot"
       run: |
         goreleaser check
-        goreleaser release --snapshot --clean
+        goreleaser release --snapshot --clean --skip=sign
         arch=$(go env GOHOSTARCH)
         short_commit=$(git show --format=%h HEAD --quiet)
         expected="mikrotik-fleet-autopilot version 0.0.0-snapshot-$short_commit"

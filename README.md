@@ -197,8 +197,9 @@ notarization.
    key is usable, unexpired, unrevoked, and passphrase-protected. Keep an
    offline protected backup and revocation material. Prefer an ASCII-armored
    signing-subkey export using
-   `gpg --armor --export-secret-subkeys <primary-fingerprint>` only if a
-   suitable exportable signing subkey exists; test the export can sign in an
+   `gpg --armor --export-secret-subkeys '<signing-subkey-fingerprint>!'`
+   only if a suitable exportable signing subkey exists; the `!` selects that
+   subkey instead of exporting all subkeys. Test the export can sign in an
    isolated keyring. Otherwise, consciously provision a suitable subkey rather
    than silently exporting the primary private key. Never post or commit
    private key material, passphrases, or unprotected exports.
@@ -235,7 +236,9 @@ GitHub release; prerelease tags are marked prerelease. It never publishes the
 draft. Review the Actions run, draft and release notes. The upload host
 `uploads.github.com` is allowlisted, but network policy, GitHub permissions,
 secrets and asset uploads must be confirmed by an authorized real tag run;
-a snapshot cannot prove them.
+a snapshot cannot prove them. Do not manually create or publish a release for
+the same tag while the workflow is running: the existence check and GoReleaser
+upload are not atomic, and GoReleaser can update a release created in between.
 
 Before manually publishing, use an authorized account to download the draft's
 actual assets to a clean directory: the six binaries, `checksums.txt`, and
@@ -267,8 +270,8 @@ marked as such.
 #### Failure and key rotation
 
 Never publish a partial draft. Inspect failures without exposing secrets. The
-workflow refuses to reuse any existing release for the tag; it does not
-silently replace assets. After fixing an environmental or credential issue,
+workflow checks for existing drafts and published releases before starting
+GoReleaser; it is not configured to replace assets. After fixing an environmental or credential issue,
 an authorized maintainer can verify the release is still a draft, delete that
 partial draft and its assets in GitHub, and rerun the failed workflow for the
 same tag. If it has been published, do not delete or overwrite it as a retry.

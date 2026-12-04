@@ -76,25 +76,35 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           python3 - <<'PY'
+          import json
           import os
           import sys
           import urllib.error
-          import urllib.parse
           import urllib.request
 
           repo = os.environ["GITHUB_REPOSITORY"]
-          tag = urllib.parse.quote(os.environ["RELEASE_TAG"], safe="")
-          url = f'{os.environ["GITHUB_API_URL"]}/repos/{repo}/releases/tags/{tag}'
-          request = urllib.request.Request(url, headers={
-              "Authorization": "Bearer " + os.environ["GH_TOKEN"],
-              "Accept": "application/vnd.github+json",
-          })
-          try:
-              with urllib.request.urlopen(request):
-                  sys.exit("A release already exists for this tag; refusing to replace it.")
-          except urllib.error.HTTPError as error:
-              if error.code != 404:
+          token = os.environ["GH_TOKEN"]
+          if not token:
+              sys.exit("Missing GITHUB_TOKEN")
+          page = 1
+          while True:
+              url = f'{os.environ["GITHUB_API_URL"]}/repos/{repo}/releases?per_page=100&page={page}'
+              request = urllib.request.Request(url, headers={
+                  "Authorization": "Bearer " + token,
+                  "Accept": "application/vnd.github+json",
+              })
+              try:
+                  with urllib.request.urlopen(request) as response:
+                      releases = json.load(response)
+              except urllib.error.HTTPError as error:
                   sys.exit(f"Cannot check for an existing release: HTTP {error.code}")
+              if not isinstance(releases, list):
+                  sys.exit("Cannot check for an existing release: unexpected response")
+              if any(release["tag_name"] == os.environ["RELEASE_TAG"] for release in releases):
+                  sys.exit("A release already exists for this tag; refusing to replace it.")
+              if len(releases) < 100:
+                  break
+              page += 1
           PY
 
       - name: Import and validate signing key

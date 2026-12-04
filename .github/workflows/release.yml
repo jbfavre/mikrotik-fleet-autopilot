@@ -48,8 +48,7 @@ jobs:
             echo "Invalid release tag: expected v-prefixed SemVer" >&2
             exit 1
           fi
-          prerelease=${BASH_REMATCH[5]}
-          IFS='.' read -ra identifiers <<< "$prerelease"
+prerelease=${BASH_REMATCH[5]-}
           for identifier in "${identifiers[@]}"; do
             if [[ "$identifier" =~ ^[0-9]+$ && "$identifier" =~ ^0[0-9]+$ ]]; then
               echo "Invalid release tag: numeric prerelease identifiers cannot have leading zeroes" >&2

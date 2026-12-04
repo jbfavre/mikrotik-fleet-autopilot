@@ -245,7 +245,7 @@ trusted fingerprint **before** importing it. For example, on Linux:
 ```bash
 export GNUPGHOME="$(mktemp -d)"
 chmod 700 "$GNUPGHOME"
-gpg --show-keys --with-fingerprint /path/to/independently-obtained-public-key
+gpg --show-keys --with-fingerprint --with-subkey-fingerprint /path/to/independently-obtained-public-key
 # Stop unless the full fingerprint matches the separately trusted fingerprint.
 gpg --import /path/to/independently-obtained-public-key
 gpg --verify checksums.txt.sig checksums.txt

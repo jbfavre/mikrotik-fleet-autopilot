@@ -163,12 +163,8 @@ verify discovery behavior on each target platform.
 
 ### Draft releases
 
-**Publication is blocked until the maintainer establishes and independently
-verifies both the public-key distribution point and fingerprint.** Replace
-these placeholders in this documentation before publishing:
-
 - Public key: `<independently authenticated public-key URL>`
-- Full fingerprint: `<independently verified full fingerprint>`
+- Full fingerprint: `BF61 2DCF 2B6B 6BF4 8A71  29F3 D024 33B1 0FD4 5656`
 
 A key downloaded from the same release as its signature is not an independent
 trust anchor. The detached signature authenticates `checksums.txt`, which

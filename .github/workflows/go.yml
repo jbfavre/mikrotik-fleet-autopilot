@@ -99,3 +99,11 @@ jobs:
       run: |
         goreleaser check
         goreleaser release --snapshot --clean
+        arch=$(go env GOHOSTARCH)
+        short_commit=$(git show --format=%h HEAD --quiet)
+        expected="mikrotik-fleet-autopilot version 0.0.0-snapshot-$short_commit"
+        actual=$(dist/*_linux_"$arch"_*/mikrotik-fleet-autopilot --version)
+        if [ "$actual" != "$expected" ]; then
+          printf 'Expected "%s", got "%s"\n' "$expected" "$actual" >&2
+          exit 1
+        fi

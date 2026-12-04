@@ -155,13 +155,13 @@ The standalone binary assets support these six targets:
 Assets are named `mikrotik-fleet-autopilot_<version>_<os>_<arch>`, with
 `.exe` appended on Windows. The version in the asset name omits the tag's
 leading `v`. `checksums.txt` contains SHA-256 checksums for all six binaries;
-download the assets and manifest into the same directory and run
+place the binaries and manifest into the same directory and run
 `sha256sum -c checksums.txt` on Linux to verify them. In a local snapshot,
 the binaries are in target-specific subdirectories of `dist/`; `dist/artifacts.json`
 maps the release asset names to their local paths. Cross-compilation does not
 verify discovery behavior on each target platform.
 
-### Publishing a release
+### Tagged builds
 
 After merging and validating the desired commit, create and push a semantic
 version tag, for example:
@@ -171,11 +171,9 @@ git tag v1.2.3
 git push origin v1.2.3
 ```
 
-The tag-triggered workflow creates a GitHub **draft** release with the six
-binaries and checksums. Prerelease tags such as `v1.2.3-rc.1` are marked as
-prereleases. Review the workflow, draft notes, assets, and checksums before
-publishing the draft manually. End-to-end draft creation requires a real tag
-push; a local snapshot does not test GitHub publishing.
+The tag-triggered workflow runs the tests and builds the six binaries and
+checksums without creating a GitHub release or uploading artifacts. Its
+output remains on the runner and is not retained after the job.
 
 ## Development
 

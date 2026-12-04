@@ -136,7 +136,7 @@ Install GoReleaser v2.12.7 and run:
 
 ```bash
 goreleaser check
-goreleaser release --snapshot --clean
+goreleaser release --snapshot --clean --skip=sign
 ```
 
 Snapshots work without tags or publishing credentials and do not create a
@@ -160,20 +160,6 @@ place the binaries and manifest into the same directory and run
 the binaries are in target-specific subdirectories of `dist/`; `dist/artifacts.json`
 maps the release asset names to their local paths. Cross-compilation does not
 verify discovery behavior on each target platform.
-
-### Tagged builds
-
-After merging and validating the desired commit, create and push a semantic
-version tag, for example:
-
-```bash
-git tag v1.2.3
-git push origin v1.2.3
-```
-
-The tag-triggered workflow runs the tests and builds the six binaries and
-checksums without creating a GitHub release or uploading artifacts. Its
-output remains on the runner and is not retained after the job.
 
 ## Development
 

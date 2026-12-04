@@ -163,7 +163,7 @@ verify discovery behavior on each target platform.
 
 ### Draft releases
 
-- Public key: `<independently authenticated public-key URL>`
+- Public key: `https://keyserver.ubuntu.com/pks/lookup?search=BF612DCF2B6B6BF48A7129F3D02433B10FD45656&fingerprint=on&op=index`
 - Full fingerprint: `BF61 2DCF 2B6B 6BF4 8A71  29F3 D024 33B1 0FD4 5656`
 
 A key downloaded from the same release as its signature is not an independent

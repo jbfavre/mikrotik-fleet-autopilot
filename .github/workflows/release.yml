@@ -49,6 +49,7 @@ jobs:
             exit 1
           fi
           prerelease=${BASH_REMATCH[5]-}
+          IFS=. read -r -a identifiers <<< "$prerelease"
           for identifier in "${identifiers[@]}"; do
             if [[ "$identifier" =~ ^[0-9]+$ && "$identifier" =~ ^0[0-9]+$ ]]; then
               echo "Invalid release tag: numeric prerelease identifiers cannot have leading zeroes" >&2

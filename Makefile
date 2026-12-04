@@ -9,12 +9,10 @@ SHARED_TEST_PACKAGES=common/sshmocks_test
 TEST_PKGS = $(shell $(GO) list ./... | grep -v "$(SHARED_TEST_PACKAGES)")
 
 # Version info (can be overridden)
-VERSION?=$(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
-COMMIT?=$(shell git rev-parse --short HEAD 2>/dev/null || echo "unknown")
-BUILD_TIME?=$(shell date -u '+%Y-%m-%d_%H:%M:%S')
+VERSION?=0.1.0
 
-# Linker flags to set version info
-LDFLAGS=-ldflags "-X main.Version=$(VERSION) -X main.Commit=$(COMMIT) -X main.BuildTime=$(BUILD_TIME)"
+# Build flags shared with GoReleaser
+LDFLAGS=-s -w -X main.version=$(VERSION)
 
 # Help target - default when running just "make"
 help: ## Show this help message
@@ -24,11 +22,11 @@ help: ## Show this help message
 build: ## Build the binary
 	@echo "Building $(BINARY_NAME)..."
 	@mkdir -p $(BUILD_DIR)
-	$(GO) build $(LDFLAGS) -o $(BUILD_DIR)/$(BINARY_NAME) .
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME) .
 
 install: ## Install the binary to $GOPATH/bin
 	@echo "Installing $(BINARY_NAME)..."
-	$(GO) install $(LDFLAGS) .
+	CGO_ENABLED=0 $(GO) install -trimpath -ldflags "$(LDFLAGS)" .
 
 clean: ## Remove build artifacts
 	@echo "Cleaning..."

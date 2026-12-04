@@ -46,6 +46,18 @@ func TestBuildCommand(t *testing.T) {
 	}
 }
 
+func TestBuildCommandInjectedVersion(t *testing.T) {
+	original := version
+	version = "v1.2.3-rc.1"
+	t.Cleanup(func() { version = original })
+
+	var globalConfig core.Config
+	var hosts string
+	if got := buildCommand(&globalConfig, &hosts).Version; got != version {
+		t.Errorf("Expected version %q, got %q", version, got)
+	}
+}
+
 func TestBuildCommandFlags(t *testing.T) {
 	var globalConfig core.Config
 	var hosts string

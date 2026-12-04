@@ -17,6 +17,8 @@ import (
 	"jb.favre/mikrotik-fleet-autopilot/common/ssh"
 )
 
+var version = "0.1.0"
+
 func main() {
 	var globalConfig core.Config
 	var hosts string
@@ -33,7 +35,7 @@ func main() {
 func buildCommand(globalConfig *core.Config, hosts *string) *cli.Command {
 	return &cli.Command{
 		Name:    "mikrotik-fleet-autopilot",
-		Version: "0.1.0",
+		Version: version,
 		Authors: []any{
 			"Jean Baptiste Favre",
 		},

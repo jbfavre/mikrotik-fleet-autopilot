@@ -119,9 +119,61 @@ mikrotik-fleet-autopilot --host router1 updates --updates-apply
 
 ## Building
 
+With the Go version specified in `go.mod` installed, build for the current host:
+
 ```bash
 make build
+./bin/mikrotik-fleet-autopilot --version
 ```
+
+`go build .` and `make install` are also available. Ordinary Go builds and
+Makefile builds report `0.1.0` by default; set `VERSION` to override the
+Makefile build version. Tagged release binaries report the exact Git tag.
+
+### Release snapshots
+
+Install GoReleaser v2.12.7 and run:
+
+```bash
+goreleaser check
+goreleaser release --snapshot --clean
+```
+
+Snapshots work without tags or publishing credentials and do not create a
+release. They report a non-release version containing the commit hash.
+`--clean` removes the GoReleaser output directory `dist/` before building;
+do not keep unrelated files there.
+
+The standalone binary assets support these six targets:
+
+| OS | Architectures |
+| --- | --- |
+| Linux | amd64, arm64 |
+| macOS (`darwin`) | amd64, arm64 |
+| Windows | amd64, arm64 |
+
+Assets are named `mikrotik-fleet-autopilot_<version>_<os>_<arch>`, with
+`.exe` appended on Windows. The version in the asset name omits the tag's
+leading `v`. `checksums.txt` contains SHA-256 checksums for all six binaries;
+place the binaries and manifest into the same directory and run
+`sha256sum -c checksums.txt` on Linux to verify them. In a local snapshot,
+the binaries are in target-specific subdirectories of `dist/`; `dist/artifacts.json`
+maps the release asset names to their local paths. Cross-compilation does not
+verify discovery behavior on each target platform.
+
+### Tagged builds
+
+After merging and validating the desired commit, create and push a semantic
+version tag, for example:
+
+```bash
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+The tag-triggered workflow runs the tests and builds the six binaries and
+checksums without creating a GitHub release or uploading artifacts. Its
+output remains on the runner and is not retained after the job.
 
 ## Development
 

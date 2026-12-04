@@ -126,10 +126,9 @@ make build
 ./bin/mikrotik-fleet-autopilot --version
 ```
 
-`go build .` and `make install` are also available. Ordinary Go and Makefile
-builds report `0.1.0`; tagged release binaries report the exact Git tag.
-The existing Makefile `VERSION`, `COMMIT`, and `BUILD_TIME` linker flags do
-not change the reported CLI version.
+`go build .` and `make install` are also available. Ordinary Go builds and
+Makefile builds report `0.1.0` by default; set `VERSION` to override the
+Makefile build version. Tagged release binaries report the exact Git tag.
 
 ### Release snapshots
 

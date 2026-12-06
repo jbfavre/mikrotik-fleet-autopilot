@@ -53,3 +53,12 @@ jobs:
           GPG_FINGERPRINT: ${{ var.GPG_FINGERPRINT }}
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+
+      - name: Cleaning GPG
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${GNUPGHOME:-}" ]]; then
+            gpgconf --kill all || true
+            rm -rf -- "$GNUPGHOME"
+          fi

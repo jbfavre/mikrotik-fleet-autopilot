@@ -3,7 +3,7 @@ name: Release build
 on:
   push:
     tags:
-      - "v*"
+      - "*"
 
 permissions:
   contents: read
@@ -48,8 +48,8 @@ jobs:
         with:
           gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
           passphrase: ${{ secrets.GPG_PASSPHRASE }}
-	  fingerprint: ${{ var.GPG_FINGERPRINT }}
-	  trust_level: 5
+          fingerprint: ${{ var.GPG_FINGERPRINT }}
+          trust_level: 5
 
       - name: Run Goreleaser
         uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0

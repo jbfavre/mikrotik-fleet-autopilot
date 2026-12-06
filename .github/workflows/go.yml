@@ -40,6 +40,9 @@ jobs:
 
     - name: "Checkout code"
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
 
     - name: "Set up Go"
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -57,49 +60,51 @@ jobs:
     runs-on: ubuntu-latest
     steps:
 
-    - name: "Harden the runner (Block policy enabled)"
-      uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-      with:
-        egress-policy: block
-        allowed-endpoints: >
-          api.github.com:443
-          github.com:443
-          go.dev:443
-          proxy.golang.org:443
-          release-assets.githubusercontent.com:443
-          storage.googleapis.com:443
-          sum.golang.org:443
+      - name: "Harden the runner (Block policy enabled)"
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+            go.dev:443
+            proxy.golang.org:443
+            release-assets.githubusercontent.com:443
+            storage.googleapis.com:443
+            sum.golang.org:443
 
-    - name: "Install minimal dependencies for act micro image"
-      if: env.ACT == 'true'
-      run: |
-        apt-get update && apt-get install -y --no-install-recommends \
+      - name: "Install minimal dependencies for act micro image"
+        if: env.ACT == 'true'
+        run: |
+          apt-get update && apt-get install -y --no-install-recommends \
           build-essential \
           ca-certificates
 
-    - name: "Checkout code"
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: "Checkout code"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-    - name: "Set up Go"
-      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-      with:
-        go-version-file: go.mod
+      - name: "Set up Go"
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
 
-    - name: "Check format: fmt"
-      run: test -z "$(gofmt -l .)"
+      - name: "Check format: fmt"
+        run: test -z "$(gofmt -l .)"
 
-    - name: "Static analysis: vet"
-      run: go vet ./...
+      - name: "Static analysis: vet"
+        run: go vet ./...
 
-    - name: "Test coverage"
-      run: |
-        mkdir dist
-        TEST_PKGS=$(go list ./... | grep -v "common/sshmocks_test")
-        echo "Running tests with coverage..."
-        go test -coverprofile=dist/coverage.out ${TEST_PKGS}
-        echo "\n=== Coverage by Package ==="
-        go tool cover -func=dist/coverage.out | grep -v "^mode:"
-        rm -rf dist
+      - name: "Test coverage"
+        run: |
+          mkdir dist
+          TEST_PKGS=$(go list ./... | grep -v "common/sshmocks_test")
+          echo "Running tests with coverage..."
+          go test -coverprofile=dist/coverage.out ${TEST_PKGS}
+          echo "\n=== Coverage by Package ==="
+          go tool cover -func=dist/coverage.out | grep -v "^mode:"
+          rm -rf dist
 
   fuzz:
     name: ${{ matrix.target }}
@@ -130,6 +135,8 @@ jobs:
 
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

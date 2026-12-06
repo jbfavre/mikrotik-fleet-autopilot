@@ -60,7 +60,7 @@ jobs:
 
     - name: "Test coverage"
       run: |
-        TEST_PKGS = $(go list ./... | grep -v "common/sshmocks_test")
+        TEST_PKGS=$(go list ./... | grep -v "common/sshmocks_test")
         echo "Running tests with coverage..."
         go test -coverprofile=dist/coverage.out ${TEST_PKGS}
         echo "\n=== Coverage by Package ==="

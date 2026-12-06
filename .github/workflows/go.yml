@@ -53,9 +53,8 @@ jobs:
         args: build --snapshot
 
   tests:
-    name: "Continuous Integration"
+    name: "Tests"
     runs-on: ubuntu-latest
-    if: github.event.pull_request.draft == false
     steps:
 
     - name: "Harden the runner (Block policy enabled)"

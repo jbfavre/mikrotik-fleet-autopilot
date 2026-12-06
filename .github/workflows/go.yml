@@ -16,7 +16,7 @@ on:
 jobs:
 
   build:
-    name: "Build"
+    name: "Build" # Required by Branch Ruleset. Update Ruleset whenever you rename it
     runs-on: ubuntu-latest
     if: github.event.pull_request.draft == false
     steps:
@@ -53,7 +53,7 @@ jobs:
         args: build --snapshot
 
   tests:
-    name: "Tests"
+    name: "Tests" # Required by Branch Ruleset. Update Ruleset whenever you rename it
     runs-on: ubuntu-latest
     steps:
 

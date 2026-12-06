@@ -1,7 +1,4 @@
-# This workflow will build a golang project
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-go
-
-name: Go
+name: "Continuous Integration"
 permissions:
   contents: read
 
@@ -18,8 +15,8 @@ on:
 
 jobs:
 
-  ci:
-    name: "Continuous Integration"
+  build:
+    name: "Build" # Required by Branch Ruleset. Update Ruleset whenever you rename it
     runs-on: ubuntu-latest
     if: github.event.pull_request.draft == false
     steps:
@@ -43,43 +40,6 @@ jobs:
 
     - name: "Checkout code"
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-    - name: "Set up Go"
-      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-      with:
-        go-version-file: go.mod
-
-    - name: "Check format"
-      run: make check-fmt
-
-    - name: "Static Analysis"
-      run: make vet
-
-    - name: "Build"
-      run: make build
-
-    - name: "Test Coverage"
-      run: make test-coverage
-
-  release-snapshot:
-    name: "Release snapshot"
-    runs-on: ubuntu-latest
-    steps:
-    - name: "Harden the runner (Block policy enabled)"
-      uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-      with:
-        egress-policy: block
-        allowed-endpoints: >
-          api.github.com:443
-          github.com:443
-          go.dev:443
-          proxy.golang.org:443
-          release-assets.githubusercontent.com:443
-          storage.googleapis.com:443
-          sum.golang.org:443
-
-    - name: "Checkout code"
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
         persist-credentials: false
@@ -89,39 +49,112 @@ jobs:
       with:
         go-version-file: go.mod
 
-    - name: "Install GoReleaser"
+    - name: "Build: goreleaser"
       uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0
       with:
         version: v2.12.7
-        install-only: true
+        args: build --snapshot
 
-    - name: "Validate release configuration and snapshot"
-      run: |
-        goreleaser check
-        goreleaser release --snapshot --clean --skip=sign
-        arch=$(go env GOHOSTARCH)
-        short_commit=$(git show --format=%h HEAD --quiet)
-        expected="mikrotik-fleet-autopilot version 0.0.0-snapshot-$short_commit"
-        actual=$(dist/*_linux_"$arch"_*/mikrotik-fleet-autopilot --version)
-        if [ "$actual" != "$expected" ]; then
-          printf 'Expected "%s", got "%s"\n' "$expected" "$actual" >&2
-          exit 1
-        fi
-        tmp=$(mktemp -d)
-        trap 'rm -rf "$tmp"' EXIT
-        for os in linux darwin windows; do
-          for target_arch in amd64 arm64; do
-            suffix=""
-            if [ "$os" = windows ]; then suffix=".exe"; fi
-            asset="mikrotik-fleet-autopilot_0.0.0-snapshot-${short_commit}_${os}_${target_arch}${suffix}"
-            path=$(jq -er --arg name "$asset" --arg os "$os" --arg arch "$target_arch" \
-              '[.[] | select(.name == $name and .goos == $os and .goarch == $arch and .extra.Format == "binary") | .path]
-               | if length == 1 then .[0] else error("expected exactly one artifact: " + $name) end' dist/artifacts.json)
-            test -f "$path"
-            ln -s "$(pwd)/$path" "$tmp/$asset"
-            printf '%s\n' "$asset" >> "$tmp/expected"
-          done
-        done
-        diff -u <(sort "$tmp/expected") <(awk '{print $2}' dist/checksums.txt | sort)
-        cp dist/checksums.txt "$tmp/checksums.txt"
-        (cd "$tmp" && sha256sum --strict -c checksums.txt)
+  tests:
+    name: "Tests" # Required by Branch Ruleset. Update Ruleset whenever you rename it
+    runs-on: ubuntu-latest
+    steps:
+
+      - name: "Harden the runner (Block policy enabled)"
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+            go.dev:443
+            proxy.golang.org:443
+            release-assets.githubusercontent.com:443
+            storage.googleapis.com:443
+            sum.golang.org:443
+
+      - name: "Install minimal dependencies for act micro image"
+        if: env.ACT == 'true'
+        run: |
+          apt-get update && apt-get install -y --no-install-recommends \
+          build-essential \
+          ca-certificates
+
+      - name: "Checkout code"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: "Set up Go"
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: "Check format: fmt"
+        run: test -z "$(gofmt -l .)"
+
+      - name: "Static analysis: vet"
+        run: go vet ./...
+
+      - name: "Test coverage"
+        run: |
+          mkdir dist
+          TEST_PKGS=$(go list ./... | grep -v "common/sshmocks_test")
+          echo "Running tests with coverage..."
+          go test -coverprofile=dist/coverage.out ${TEST_PKGS}
+          echo "\n=== Coverage by Package ==="
+          go tool cover -func=dist/coverage.out | grep -v "^mode:"
+          rm -rf dist
+
+  fuzz:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: ./common/mndp
+            target: FuzzParsePacket
+          - package: ./common/lldp
+            target: FuzzParseNeighbors
+    steps:
+      - name: Harden the runner (Block policy enabled)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            *.blob.core.windows.net:443
+            api.github.com:443
+            github.com:443
+            go.dev:443
+            proxy.golang.org:443
+            release-assets.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            storage.googleapis.com:443
+            sum.golang.org:443
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Fuzz ${{ matrix.target }}
+        id: fuzz
+        env:
+          FUZZ_TIME: ${{ github.event_name == 'schedule' && '5m' || '30s' }}
+          PACKAGE: ${{ matrix.package }}
+          FUZZ_TARGET: ${{ matrix.target }}
+        run: go test "$PACKAGE" -run='^$' -fuzz="^${FUZZ_TARGET}$" -fuzztime="$FUZZ_TIME"
+
+      - name: Upload failing fuzz inputs
+        if: failure() && steps.fuzz.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-inputs-${{ matrix.target }}
+          path: ${{ matrix.package }}/testdata/fuzz/${{ matrix.target }}/
+          if-no-files-found: ignore

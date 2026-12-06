@@ -29,11 +29,12 @@ signs:
     cmd: gpg
     args:
       - --batch
-      - --local-user
+      - --yes
       - --pinentry-mode
       - loopback
       - --passphrase-fd
-      - 0
+      - "0"
+      - --local-user
       - "{{ .Env.GPG_FINGERPRINT }}"
       - --output
       - "${signature}"

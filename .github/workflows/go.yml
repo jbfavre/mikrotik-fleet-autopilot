@@ -91,12 +91,13 @@ jobs:
 
     - name: "Test coverage"
       run: |
+        mkdir dist
         TEST_PKGS=$(go list ./... | grep -v "common/sshmocks_test")
         echo "Running tests with coverage..."
         go test -coverprofile=dist/coverage.out ${TEST_PKGS}
         echo "\n=== Coverage by Package ==="
         go tool cover -func=dist/coverage.out | grep -v "^mode:"
-        rm dist/coverage.out
+        rm -rf dist
 
   fuzz:
     name: ${{ matrix.target }}

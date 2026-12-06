@@ -87,7 +87,7 @@ jobs:
         go-version-file: go.mod
 
     - name: "Check format: fmt"
-      run: go fmt ./...
+      run: test -z "$(gofmt -l .)"
 
     - name: "Static analysis: vet"
       run: go vet ./...

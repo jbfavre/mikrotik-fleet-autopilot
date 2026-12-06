@@ -47,6 +47,14 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Start GPG agent
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.gnupg"
+          chmod 700 "$HOME/.gnupg"
+          gpgconf --launch gpg-agent
+          gpg-connect-agent /bye
+
       - name: Import GPG key
         id: import_gpg
         uses: crazy-max/ghaction-import-gpg@2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0

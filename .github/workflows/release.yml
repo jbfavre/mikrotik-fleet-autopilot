@@ -65,12 +65,7 @@ jobs:
           GPG_FINGERPRINT: ${{ vars.GPG_FINGERPRINT }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
 
-      - name: Attest release artifacts
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-checksums: ./dist/checksums.txt
-
-      - name: Cleaning GPG
+      - name: Clean GPG
         if: always()
         shell: bash
         run: |
@@ -78,3 +73,8 @@ jobs:
             gpgconf --kill all || true
             rm -rf -- "$GNUPGHOME"
           fi
+
+      - name: Attest release artifacts
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ./dist/checksums.txt

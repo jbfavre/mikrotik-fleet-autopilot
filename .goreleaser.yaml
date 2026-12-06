@@ -30,6 +30,10 @@ signs:
     args:
       - --batch
       - --local-user
+      - --pinentry-mode
+      - loopback
+      - --passphrase-fd
+      - 0
       - "{{ .Env.GPG_FINGERPRINT }}"
       - --output
       - "${signature}"

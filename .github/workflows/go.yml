@@ -50,7 +50,7 @@ jobs:
       uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0
       with:
         version: v2.12.7
-      args: release --snapshot --clean --skip=sign
+        args: build --snapshot
 
   tests:
     name: "Tests" # Required by Branch Ruleset. Update Ruleset whenever you rename it

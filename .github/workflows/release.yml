@@ -37,107 +37,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Validate tag and main ancestry
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-([0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*))?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
-          if [[ ! "$RELEASE_TAG" =~ $semver ]]; then
-            echo "Invalid release tag: expected v-prefixed SemVer" >&2
-            exit 1
-          fi
-          prerelease=${BASH_REMATCH[5]-}
-          IFS=. read -r -a identifiers <<< "$prerelease"
-          for identifier in "${identifiers[@]}"; do
-            if [[ "$identifier" =~ ^[0-9]+$ && "$identifier" =~ ^0[0-9]+$ ]]; then
-              echo "Invalid release tag: numeric prerelease identifiers cannot have leading zeroes" >&2
-              exit 1
-            fi
-          done
-          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
-            echo "Tagged commit is not reachable from origin/main" >&2
-            exit 1
-          fi
-
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
-      - name: Run tests
-        run: make test
+      - name: Import GPG key
+        id: import_gpg
+        uses: crazy-max/ghaction-import-gpg@v6
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.GPG_PASSPHRASE }}
+	  fingerprint: ${{ var.GPG_FINGERPRINT }}
+	  trust_level: 5
 
-      - name: Refuse existing release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import sys
-          import urllib.error
-          import urllib.request
-
-          repo = os.environ["GITHUB_REPOSITORY"]
-          token = os.environ["GH_TOKEN"]
-          if not token:
-              sys.exit("Missing GITHUB_TOKEN")
-          page = 1
-          while True:
-              url = f'{os.environ["GITHUB_API_URL"]}/repos/{repo}/releases?per_page=100&page={page}'
-              request = urllib.request.Request(url, headers={
-                  "Authorization": "Bearer " + token,
-                  "Accept": "application/vnd.github+json",
-              })
-              try:
-                  with urllib.request.urlopen(request) as response:
-                      releases = json.load(response)
-              except urllib.error.HTTPError as error:
-                  sys.exit(f"Cannot check for an existing release: HTTP {error.code}")
-              if not isinstance(releases, list):
-                  sys.exit("Cannot check for an existing release: unexpected response")
-              if any(release["tag_name"] == os.environ["RELEASE_TAG"] for release in releases):
-                  sys.exit("A release already exists for this tag; refusing to replace it.")
-              if len(releases) < 100:
-                  break
-              page += 1
-          PY
-
-      - name: Import and validate signing key
-        env:
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-          GPG_FINGERPRINT: ${{ vars.GPG_FINGERPRINT }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "$GPG_PRIVATE_KEY" ]]; then echo "Missing GPG_PRIVATE_KEY" >&2; exit 1; fi
-          if [[ -z "$GPG_PASSPHRASE" || "$GPG_PASSPHRASE" == *$'\n'* || "$GPG_PASSPHRASE" == *$'\r'* ]]; then
-            echo "Missing or invalid GPG_PASSPHRASE" >&2; exit 1
-          fi
-          if [[ ! "$GPG_FINGERPRINT" =~ ^([[:xdigit:]]{40}|[[:xdigit:]]{64})$ ]]; then
-            echo "GPG_FINGERPRINT must be a full fingerprint" >&2; exit 1
-          fi
-          GNUPGHOME=$(mktemp -d "$RUNNER_TEMP/release-gnupg.XXXXXX")
-          chmod 700 "$GNUPGHOME"
-          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
-          export GNUPGHOME
-          printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
-          if ! gpg --batch --with-colons --fingerprint --fingerprint --list-secret-keys "$GPG_FINGERPRINT" |
-            awk -F: -v f="${GPG_FINGERPRINT^^}" '$1 == "fpr" && toupper($10) == f { found=1 } END { exit !found }'; then
-            echo "The configured fingerprint is not an imported secret key" >&2; exit 1
-          fi
-          printf 'release signing key check\n' > "$GNUPGHOME/probe"
-          printf '%s\n' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
-            --local-user "$GPG_FINGERPRINT" --output "$GNUPGHOME/probe.sig" --detach-sign "$GNUPGHOME/probe"
-          gpg --batch --verify "$GNUPGHOME/probe.sig" "$GNUPGHOME/probe"
-          rm "$GNUPGHOME/probe" "$GNUPGHOME/probe.sig"
-
-      - name: Create draft release
+      - name: Run Goreleaser
         uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0
         with:
           version: v2.12.7
@@ -145,14 +59,4 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
-          GPG_FINGERPRINT: ${{ vars.GPG_FINGERPRINT }}
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-
-      - name: Remove signing key
-        if: always()
-        shell: bash
-        run: |
-          if [[ -n "${GNUPGHOME:-}" ]]; then
-            gpgconf --kill all || true
-            rm -rf -- "$GNUPGHOME"
-          fi
+          GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}

@@ -85,7 +85,7 @@ jobs:
           # 4. Pre-seed the passphrase for all imported keygrips so later steps won't prompt
           if [ -n "$GPG_PASSPHRASE" ]; then
             for KEYGRIP in $(gpg --list-secret-keys --with-colons | awk -F: '/^grp:/ {print $10}'); do
-              echo "$PASSPHRASE" | /usr/lib/gnupg/gpg-preset-passphrase --preset "$KEYGRIP"
+              echo "$GPG_PASSPHRASE" | /usr/lib/gnupg/gpg-preset-passphrase --preset "$KEYGRIP"
             done
           fi
 

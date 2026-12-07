@@ -30,17 +30,13 @@ signs:
     args:
       - --batch
       - --yes
-      - --pinentry-mode
-      - loopback
-      - --passphrase-fd
-      - "0"
+      - --armor
+      - --detach-sign
       - --local-user
       - "{{ .Env.GPG_FINGERPRINT }}"
       - --output
       - "${signature}"
-      - --detach-sign
       - "${artifact}"
-    stdin: "{{ .Env.GPG_PASSPHRASE }}"
 
 snapshot:
   version_template: "0.0.0-snapshot-{{ .ShortCommit }}"

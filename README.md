@@ -161,6 +161,24 @@ the binaries are in target-specific subdirectories of `dist/`; `dist/artifacts.j
 maps the release asset names to their local paths. Cross-compilation does not
 verify discovery behavior on each target platform.
 
+Tagged releases also include `provenance.intoto.jsonl`, a signed attestation for the
+binary assets listed in `checksums.txt`. To verify a downloaded binary using
+the GitHub CLI, replace `BINARY` with its filename:
+
+```bash
+gh attestation verify BINARY \
+  --repo jbfavre/mikrotik-fleet-autopilot \
+  --signer-workflow jbfavre/mikrotik-fleet-autopilot/.github/workflows/release.yml \
+  --bundle provenance.intoto.jsonl
+```
+
+The attestation covers the binaries, not `checksums.txt` itself. Verification
+with a local bundle still requires trusted roots; for offline verification,
+download them separately as described in
+[GitHub's offline verification guide](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/verify-attestations-offline).
+The repository identity is checked against the name recorded in the signing
+certificate, which may not reflect a later rename.
+
 ## Development
 
 ### Running Tests

@@ -121,5 +121,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          cp -- "$BUNDLE_PATH" dist/provenance.json
-          gh release upload "$RELEASE_TAG" dist/provenance.json
+          cp -- "$BUNDLE_PATH" dist/provenance.intoto.jsonl
+          gh release upload "$RELEASE_TAG" dist/provenance.intoto.jsonl

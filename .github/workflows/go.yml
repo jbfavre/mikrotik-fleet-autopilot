@@ -50,7 +50,7 @@ jobs:
         go-version-file: go.mod
 
     - name: "Test release artifact validation"
-      run: python3 -m unittest discover -s .github/release -p 'test_*.py'
+      run: bash .github/release/test-artifacts.sh
 
     - name: "Build: goreleaser"
       uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0

@@ -196,7 +196,7 @@ APPROVED_SIGNER_DIGEST=FULL_APPROVED_WORKFLOW_COMMIT_SHA
 for binary in mikrotik-fleet-autopilot_*; do
   gh attestation verify "$binary" \
     --repo jbfavre/mikrotik-fleet-autopilot \
-    --signer-workflow jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-pipeline.yml \
+    --signer-workflow jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-sign-attest.yml \
     --signer-digest "$APPROVED_SIGNER_DIGEST" \
     --source-ref "refs/tags/$TAG" --source-digest "$SOURCE_COMMIT" \
     --deny-self-hosted-runners --bundle provenance.intoto.jsonl || exit 1
@@ -220,12 +220,14 @@ certificate, which may not reflect a later rename.
 
 ### Release operation and SLSA assessment
 
-The tag-triggered caller invokes a same-repository reusable workflow without
+The tag-triggered caller invokes the same-repository release pipeline without
 caller-supplied commands. It builds on a GitHub-hosted runner without signing,
-publishing or attestation credentials; fresh jobs independently check all six
-files and sign the checksum manifest or attest the binary digests. A separate
-job verifies both signatures and source identity before creating a draft release
-with GoReleaser's changelog. Prerelease tags containing a SemVer prerelease
+publishing or attestation credentials. The pipeline invokes a separate
+reusable signing-and-attestation workflow with fresh jobs; each independently
+checks all six files, then one signs the checksum manifest and the other attests
+the binary digests. A separate pipeline job verifies both and the source
+identity before creating a draft release with GoReleaser's changelog.
+Prerelease tags containing a SemVer prerelease
 suffix produce prerelease drafts. Tags must be SemVer, optionally prefixed
 with `v`. The repository must configure `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`
 secrets and the uppercase full primary-key fingerprint in the `GPG_FINGERPRINT`

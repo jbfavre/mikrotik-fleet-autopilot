@@ -43,7 +43,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
-          python3 -c 'import re,sys; assert re.fullmatch(r"v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?", sys.argv[1])' "$TAG"
+          [[ "$TAG" =~ ^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: v2.12.7
@@ -55,8 +55,9 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
-          python3 -c 'import json,sys; m=json.load(open("dist/metadata.json")); assert m["tag"] == sys.argv[1] and m["version"] == sys.argv[2] and m["commit"] == sys.argv[3]' "$TAG" "$version" "$GITHUB_SHA"
-          python3 .github/release/artifacts.py prepare dist release-output "$version"
+          jq -e --arg tag "$TAG" --arg version "$version" --arg sha "$GITHUB_SHA" \
+            '.tag == $tag and .version == $version and .commit == $sha' dist/metadata.json
+          bash .github/release/artifacts.sh prepare dist release-output "$version"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-build
@@ -64,107 +65,19 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  sign:
+  sign-and-attest:
     needs: build
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: block
-          allowed-endpoints: >
-            *.actions.githubusercontent.com:443
-            *.blob.core.windows.net:443
-            api.github.com:443
-            github.com:443
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: release-build
-          path: release-output
-      - name: Verify binaries
-        env:
-          TAG: ${{ github.ref_name }}
-        run: python3 .github/release/artifacts.py verify release-output/assets "${TAG#v}"
-      - name: Sign checksums
-        env:
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-          EXPECTED_FINGERPRINT: ${{ vars.GPG_FINGERPRINT }}
-          GNUPGHOME: ${{ runner.temp }}/release-gpg
-        run: |
-          set -euo pipefail
-          [[ "$EXPECTED_FINGERPRINT" =~ ^[A-F0-9]{40}$ ]]
-          mkdir -m 700 "$GNUPGHOME"
-          trap 'gpgconf --kill all || true; rm -rf -- "$GNUPGHOME"' EXIT
-          if [[ "$GPG_PRIVATE_KEY" == *"BEGIN PGP PRIVATE KEY BLOCK"* ]]; then
-            printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
-          else
-            printf '%s' "$GPG_PRIVATE_KEY" | base64 --decode | gpg --batch --import
-          fi
-          mapfile -t fingerprints < <(gpg --batch --with-colons --list-secret-keys | awk -F: '$1=="sec" {primary=1; next} primary && $1=="fpr" {print $10; primary=0}')
-          [[ ${#fingerprints[@]} == 1 && "${fingerprints[0]}" == "$EXPECTED_FINGERPRINT" ]]
-          mkdir signed
-          printf '%s\n' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign --local-user "$EXPECTED_FINGERPRINT" --output signed/checksums.txt.sig release-output/assets/checksums.txt
-          gpg --batch --armor --export "$EXPECTED_FINGERPRINT" > signed/public-key.asc
-          gpg --batch --verify signed/checksums.txt.sig release-output/assets/checksums.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: release-signature
-          path: signed/
-          if-no-files-found: error
-          retention-days: 7
-
-  attest:
-    needs: build
-    runs-on: ubuntu-24.04
+    uses: ./.github/workflows/release-sign-attest.yml
     permissions:
       contents: read
       id-token: write
       attestations: write
-    steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: block
-          allowed-endpoints: >
-            *.actions.githubusercontent.com:443
-            *.blob.core.windows.net:443
-            api.github.com:443
-            fulcio.sigstore.dev:443
-            github.com:443
-            rekor.sigstore.dev:443
-            tuf-repo-cdn.sigstore.dev:443
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: release-build
-          path: release-output
-      - name: Verify binaries
-        env:
-          TAG: ${{ github.ref_name }}
-        run: python3 .github/release/artifacts.py verify release-output/assets "${TAG#v}"
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        id: attest
-        with:
-          subject-checksums: release-output/assets/checksums.txt
-      - name: Save provenance
-        env:
-          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
-        run: cp -- "$BUNDLE" provenance.intoto.jsonl
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: release-provenance
-          path: provenance.intoto.jsonl
-          if-no-files-found: error
-          retention-days: 7
+    secrets:
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
 
   publish:
-    needs: [build, sign, attest]
+    needs: [build, sign-and-attest]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -206,7 +119,7 @@ jobs:
           GNUPGHOME: ${{ runner.temp }}/verify-gpg
         run: |
           set -euo pipefail
-          python3 .github/release/artifacts.py verify release-output/assets "${TAG#v}"
+          bash .github/release/artifacts.sh verify release-output/assets "${TAG#v}"
           [[ "$EXPECTED_FINGERPRINT" =~ ^[A-F0-9]{40}$ ]]
           mkdir -m 700 "$GNUPGHOME"
           trap 'gpgconf --kill all || true; rm -rf -- "$GNUPGHOME"' EXIT
@@ -216,7 +129,7 @@ jobs:
           gpg --batch --verify signed/checksums.txt.sig release-output/assets/checksums.txt
           for binary in release-output/assets/mikrotik-fleet-autopilot_*; do
             gh attestation verify "$binary" --repo "$GITHUB_REPOSITORY" \
-              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-pipeline.yml" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-sign-attest.yml" \
               --signer-digest "$GITHUB_SHA" --source-digest "$GITHUB_SHA" \
               --source-ref "$GITHUB_REF" --deny-self-hosted-runners \
               --bundle provenance/provenance.intoto.jsonl
@@ -230,7 +143,7 @@ jobs:
           set -euo pipefail
           test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
           gh api --paginate "repos/$GH_REPO/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
-          if jq -s -e --arg tag "$TAG" 'any(.[][]; .tag_name == $tag)' "$RUNNER_TEMP/releases.json" >/dev/null; then
+          if jq -s -e 'any(.[][]; .tag_name == env.TAG)' "$RUNNER_TEMP/releases.json" >/dev/null; then
             echo "Release already exists; inspect and remove an incomplete draft before retrying." >&2
             exit 1
           fi

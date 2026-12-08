@@ -198,8 +198,8 @@ for binary in mikrotik-fleet-autopilot_*; do
     --repo jbfavre/mikrotik-fleet-autopilot \
     --signer-workflow jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-attest.yml \
     --signer-digest "$APPROVED_SIGNER_DIGEST" \
-    --source-ref "refs/tags/$TAG" --source-digest "$SOURCE_COMMIT" \
-    --deny-self-hosted-runners --bundle provenance.intoto.jsonl || exit 1
+    --source-ref "refs/tags/${TAG}" --source-digest "$SOURCE_COMMIT" \
+    --deny-self-hosted-runners --bundle release-${TAG}.intoto.jsonl || exit 1
 done
 ```
 

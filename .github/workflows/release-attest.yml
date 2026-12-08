@@ -54,5 +54,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
-          cp -- "$BUNDLE_PATH" dist/provenance.intoto.jsonl
-          gh release upload "$RELEASE_TAG" dist/provenance.intoto.jsonl --clobber
+          cp -- "$BUNDLE_PATH" dist/release-"$RELEASE_TAG".intoto.jsonl
+          gh release upload "$RELEASE_TAG" dist/release-"$RELEASE_TAG".intoto.jsonl --clobber

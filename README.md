@@ -218,16 +218,15 @@ download them separately as described in
 The repository identity is checked against the name recorded in the signing
 certificate, which may not reflect a later rename.
 
-### Release operation and SLSA assessment
+### Release operation
 
-The tag-triggered caller invokes the same-repository release pipeline without
-caller-supplied commands. It builds on a GitHub-hosted runner without signing,
-publishing or attestation credentials. A separate reusable workflow signs the
-GoReleaser checksum manifest and attests the binary files in fresh jobs. The
-pipeline then creates a draft release with GoReleaser's changelog. Prerelease
-tags produce prerelease drafts. The repository must configure `GPG_PRIVATE_KEY`
-and `GPG_PASSPHRASE` secrets and the uppercase full primary-key fingerprint
-in the `GPG_FINGERPRINT` repository variable.
+The tag-triggered workflow builds on a GitHub-hosted runner without signing,
+publishing or attestation credentials. It calls a separate reusable workflow
+to sign the GoReleaser checksum manifest and attest the binary files, then
+creates a draft release with GoReleaser's changelog. Prerelease tags produce
+prerelease drafts. The repository must configure `GPG_PRIVATE_KEY` and
+`GPG_PASSPHRASE` secrets and the uppercase full primary-key fingerprint in the
+`GPG_FINGERPRINT` repository variable.
 
 Before creating release tags, an administrator must verify that tag rules
 restrict creation, update and deletion to trusted release maintainers; that the
@@ -235,10 +234,7 @@ tag points to a reviewed commit; and that branch rules require independent
 review and protect `.github/workflows/` and
 `.goreleaser.yaml` (including rule changes and bypass privileges). These
 controls are not established by this workflow and must be audited in repository
-settings. A local reusable-workflow reference follows the caller's commit: an
-actor who can choose an unreviewed tagged commit can replace both workflows and
-their verification logic. Same-repository reuse is therefore not an independent,
-immutable builder trust boundary.
+settings. A local reusable-workflow reference follows the caller's commit.
 
 Publication refuses an existing release rather than overwriting assets. Upload
 failures may leave an `INCOMPLETE: <tag>` draft;
@@ -253,19 +249,10 @@ publishing it.
 **SLSA Build Level 3 is not demonstrated.** GitHub's signed attestation and
 certificate provide provenance authenticity subject to GitHub and Sigstore's
 trust roots; verification checks the hosted runner, signer and source identity.
-Fresh hosted jobs separate the build from signing and publication, but these
-checks do not prove that the claimed build steps ran faithfully. GitHub's
-guidance calls for the reusable build workflow to generate the attestation;
-here the build and attestation run in separate nested reusable workflows, so
-their provenance and builder relationship require independent verification. There are no
-caller-supplied executable inputs; the tag, source tree, configuration and
-dependencies remain externally controlled build parameters and must be
-reviewed. Same-repository workflow substitution, unverified tag/review rules,
-and the lack of an independent assessment of provenance unforgeability, build
-isolation and GitHub's hosted execution prevent a Level 3 claim. Signed
-checksums, signed provenance and independently demonstrated SLSA compliance are
-distinct assurances. See [GitHub's reusable workflow guidance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating)
-and the [SLSA v1.2 build requirements](https://slsa.dev/spec/v1.2/build-requirements).
+The workflow has not been assessed against every requirement in the
+[SLSA v1.2 Build track](https://slsa.dev/spec/v1.2/build-requirements), so no
+SLSA Build Level is claimed. Signed checksums, signed provenance and SLSA
+conformance are separate properties.
 
 ## Development
 

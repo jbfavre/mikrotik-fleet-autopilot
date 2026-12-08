@@ -161,23 +161,105 @@ the binaries are in target-specific subdirectories of `dist/`; `dist/artifacts.j
 maps the release asset names to their local paths. Cross-compilation does not
 verify discovery behavior on each target platform.
 
-Tagged releases also include `provenance.intoto.jsonl`, a signed attestation for the
-binary assets listed in `checksums.txt`. To verify a downloaded binary using
-the GitHub CLI, replace `BINARY` with its filename:
+### Verify a tagged release
+
+Obtain the release signing public key and its full primary fingerprint through a
+separately trusted channel. Import the key into a dedicated GPG keyring, check
+the fingerprint against that trusted value, then verify the manifest **before**
+checking its files:
 
 ```bash
-gh attestation verify BINARY \
-  --repo jbfavre/mikrotik-fleet-autopilot \
-  --signer-workflow jbfavre/mikrotik-fleet-autopilot/.github/workflows/release.yml \
-  --bundle provenance.intoto.jsonl
+gpg --show-keys --with-fingerprint release-signing-key.asc
+gpg --import release-signing-key.asc
+gpg --verify checksums.txt.sig checksums.txt
+sha256sum --strict --check checksums.txt
 ```
 
-The attestation covers the binaries, not `checksums.txt` itself. Verification
-with a local bundle still requires trusted roots; for offline verification,
+The key fingerprint is a trust decision; a key downloaded alongside the release
+is not sufficient. The manifest signature authenticates the checksums, not the
+build process.
+
+The downloadable `provenance.intoto.jsonl` contains signed provenance for the
+six binaries, not for `checksums.txt`. With a recent GitHub CLI, verify each
+downloaded binary against an independently approved signer digest and the
+expected source tag **and** commit:
+
+```bash
+TAG=v1.2.3
+SOURCE_COMMIT=FULL_EXPECTED_TAG_COMMIT_SHA
+APPROVED_SIGNER_DIGEST=FULL_APPROVED_WORKFLOW_COMMIT_SHA
+for binary in mikrotik-fleet-autopilot_*; do
+  gh attestation verify "$binary" \
+    --repo jbfavre/mikrotik-fleet-autopilot \
+    --signer-workflow jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-pipeline.yml \
+    --signer-digest "$APPROVED_SIGNER_DIGEST" \
+    --source-ref "refs/tags/$TAG" --source-digest "$SOURCE_COMMIT" \
+    --deny-self-hosted-runners --bundle provenance.intoto.jsonl
+done
+```
+
+In this same-repository design the signer digest is the commit containing the
+reusable workflow, normally the tagged source commit, **not** a hash of the
+workflow file. Independently review and approve that commit's caller, reusable
+workflow, release scripts and GoReleaser configuration before adding its digest
+to your own allowlist. Do not derive the approved digest solely from the
+attestation or release being verified. Repeat the approval for each new signer
+commit, even if the workflow file is unchanged. Check that the tag resolves to
+the expected commit using a trusted source; the tag name alone can be moved.
+
+Verification with a local bundle still requires trusted roots; for offline verification,
 download them separately as described in
 [GitHub's offline verification guide](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/verify-attestations-offline).
 The repository identity is checked against the name recorded in the signing
 certificate, which may not reflect a later rename.
+
+### Release operation and SLSA assessment
+
+The tag-triggered caller invokes a same-repository reusable workflow without
+caller-supplied commands. It builds on a GitHub-hosted runner without signing,
+publishing or attestation credentials; fresh jobs independently check all six
+files and sign the checksum manifest or attest the binary digests. A separate
+job verifies both signatures and source identity before creating a draft release
+with GoReleaser's changelog. Prerelease tags containing a SemVer prerelease
+suffix produce prerelease drafts. Tags must be SemVer, optionally prefixed
+with `v`. The repository must configure `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`
+secrets and the uppercase full primary-key fingerprint in the `GPG_FINGERPRINT`
+repository variable.
+
+Before creating release tags, an administrator must verify that tag rules
+restrict creation, update and deletion to trusted release maintainers; that the
+tag points to a reviewed commit; and that branch rules require independent
+review and protect `.github/workflows/`, `.github/release/`, and
+`.goreleaser.yaml` (including rule changes and bypass privileges). These
+controls are not established by this workflow and must be audited in repository
+settings. A local reusable-workflow reference follows the caller's commit: an
+actor who can choose an unreviewed tagged commit can replace both workflows and
+their verification logic. Same-repository reuse is therefore not an independent,
+immutable builder trust boundary.
+
+Publication refuses an existing release rather than overwriting assets. Upload
+or remote digest verification failures may leave an `INCOMPLETE: <tag>` draft;
+never publish it. Inspect the failed run, delete that draft only after confirming
+it is the failed run's draft, and retry. A successful draft is retitled to the
+tag only after all nine assets have been checked. Actions artifacts are immutable:
+retry failed jobs using the existing successful build, or start a new run after
+the failed draft is removed; rerunning successful upload jobs in the same run
+can fail on artifact name collisions. Manually review the completed draft before
+publishing it.
+
+**SLSA Build Level 3 is not demonstrated.** GitHub's signed attestation and
+certificate provide provenance authenticity subject to GitHub and Sigstore's
+trust roots; verification checks the hosted runner, signer and source identity.
+Fresh hosted jobs separate the build from signing and publication, but these
+checks do not prove that the claimed build steps ran faithfully. There are no
+caller-supplied executable inputs; the tag, source tree, configuration and
+dependencies remain externally controlled build parameters and must be
+reviewed. Same-repository workflow substitution, unverified tag/review rules,
+and the lack of an independent assessment of provenance unforgeability, build
+isolation and GitHub's hosted execution prevent a Level 3 claim. Signed
+checksums, signed provenance and independently demonstrated SLSA compliance are
+distinct assurances. See [GitHub's reusable workflow guidance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating)
+and the [SLSA v1.2 build requirements](https://slsa.dev/spec/v1.2/build-requirements).
 
 ## Development
 

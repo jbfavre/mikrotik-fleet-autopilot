@@ -185,7 +185,7 @@ jobs:
         run: |
           set -euo pipefail
           gh api --paginate "repos/$GH_REPO/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
-          if jq -e --arg tag "$TAG" 'any(.[]; .tag_name == $tag)' "$RUNNER_TEMP/releases.json" >/dev/null; then
+          if jq -s -e --arg tag "$TAG" 'any(.[][]; .tag_name == $tag)' "$RUNNER_TEMP/releases.json" >/dev/null; then
             echo "Release already exists; inspect and remove an incomplete draft before retrying." >&2
             exit 1
           fi

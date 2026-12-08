@@ -67,6 +67,15 @@ class ReleaseArtifactsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             artifacts.prepare(dist, self.root / "unsafe", self.version)
 
+    def test_rejects_symlink_and_invalid_version(self):
+        binary = self.assets / sorted(artifacts.names(self.version))[0]
+        binary.unlink()
+        binary.symlink_to(self.manifest)
+        with self.assertRaises(ValueError):
+            artifacts.verify(self.assets, self.version)
+        with self.assertRaises(ValueError):
+            artifacts.names("../1.2.3")
+
 
 if __name__ == "__main__":
     unittest.main()

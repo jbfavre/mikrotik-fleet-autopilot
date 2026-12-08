@@ -2,6 +2,10 @@ name: Release attestation
 
 on:
   workflow_call:
+    inputs:
+      artifact-path:
+            required: true
+            type: string
 
 permissions: {}
 

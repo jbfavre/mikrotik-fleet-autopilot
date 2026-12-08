@@ -220,13 +220,14 @@ certificate, which may not reflect a later rename.
 
 ### Release operation
 
-The tag-triggered workflow builds on a GitHub-hosted runner without signing,
-publishing or attestation credentials. It transfers GoReleaser's complete
-`dist/` directory to a separate reusable workflow, which signs the checksum
-manifest and attests the built binaries. The release job creates a draft with
-the six named binaries, checksum manifest, signature and provenance bundle,
-using GoReleaser's changelog. Prerelease tags produce prerelease drafts. The
-repository must configure `GPG_PRIVATE_KEY` and
+The tag-triggered workflow builds, signs the checksum manifest and creates a
+draft release with GoReleaser on a GitHub-hosted runner. The build job has
+access to the signing key and release publishing credentials, but not
+attestation permissions. It transfers GoReleaser's complete `dist/` directory
+to a separate reusable workflow, which attests the binaries and uploads the
+provenance bundle to the draft. GoReleaser supplies the six named binaries,
+checksum, signature and changelog. Prerelease tags produce prerelease drafts.
+The repository must configure `GPG_PRIVATE_KEY` and
 `GPG_PASSPHRASE` secrets and the uppercase full primary-key fingerprint in the
 `GPG_FINGERPRINT` repository variable.
 
@@ -238,15 +239,16 @@ review and protect `.github/workflows/` and
 controls are not established by this workflow and must be audited in repository
 settings. A local reusable-workflow reference follows the caller's commit.
 
-Publication refuses an existing release rather than overwriting assets. Upload
-failures may leave an `INCOMPLETE: <tag>` draft;
-never publish it. Inspect the failed run, delete that draft only after confirming
-it is the failed run's draft, and retry. A successful draft is retitled to the
-tag only after upload succeeds. Actions artifacts are immutable:
-retry failed jobs using the existing successful build, or start a new run after
-the failed draft is removed; rerunning successful upload jobs in the same run
-can fail on artifact name collisions. Manually review the completed draft before
-publishing it.
+Publication refuses an existing release rather than overwriting assets. A
+failed build, upload or attestation may leave an `INCOMPLETE: <tag>` draft;
+never publish it. The draft is retitled only after provenance is uploaded. If
+attestation fails, retry the failed job using the existing successful build.
+If provenance was uploaded but retitling failed, inspect the draft, remove its
+provenance asset, then retry the attestation job. To restart the build, delete
+the incomplete draft only after confirming it belongs to the failed run, then
+start a new run. Actions artifacts are immutable; rerunning a successful upload
+in the same run can fail on an artifact name collision. Manually review the
+completed draft before publishing it.
 
 **SLSA Build Level 3 is not demonstrated.** GitHub's signed attestation and
 certificate provide provenance authenticity subject to GitHub and Sigstore's

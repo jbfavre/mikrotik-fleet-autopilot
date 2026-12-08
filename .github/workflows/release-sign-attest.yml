@@ -1,64 +1,15 @@
-name: Release signing and attestation
+name: Release attestation
 
 on:
   workflow_call:
-    secrets:
-      GPG_PRIVATE_KEY:
-        required: true
-      GPG_PASSPHRASE:
-        required: true
 
 permissions: {}
 
 jobs:
-  sign:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: block
-          allowed-endpoints: >
-            *.actions.githubusercontent.com:443
-            *.blob.core.windows.net:443
-            api.github.com:443
-            github.com:443
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: goreleaser-dist
-          path: dist
-      - name: Sign checksums
-        env:
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-          EXPECTED_FINGERPRINT: ${{ vars.GPG_FINGERPRINT }}
-          GNUPGHOME: ${{ runner.temp }}/release-gpg
-        run: |
-          set -euo pipefail
-          [[ "$EXPECTED_FINGERPRINT" =~ ^[A-F0-9]{40}$ ]]
-          mkdir -m 700 "$GNUPGHOME"
-          trap 'gpgconf --kill all || true; rm -rf -- "$GNUPGHOME"' EXIT
-          if [[ "$GPG_PRIVATE_KEY" == *"BEGIN PGP PRIVATE KEY BLOCK"* ]]; then
-            printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
-          else
-            printf '%s' "$GPG_PRIVATE_KEY" | base64 --decode | gpg --batch --import
-          fi
-          mapfile -t fingerprints < <(gpg --batch --with-colons --list-secret-keys | awk -F: '$1=="sec" {primary=1; next} primary && $1=="fpr" {print $10; primary=0}')
-          [[ ${#fingerprints[@]} == 1 && "${fingerprints[0]}" == "$EXPECTED_FINGERPRINT" ]]
-          mkdir signed
-          printf '%s\n' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign --local-user "$EXPECTED_FINGERPRINT" --output signed/checksums.txt.sig dist/checksums.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: release-signature
-          path: signed/
-          if-no-files-found: error
-          retention-days: 7
-
   attest:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       id-token: write
       attestations: write
     steps:
@@ -73,6 +24,7 @@ jobs:
             github.com:443
             rekor.sigstore.dev:443
             tuf-repo-cdn.sigstore.dev:443
+            uploads.github.com:443
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: goreleaser-dist
@@ -85,9 +37,14 @@ jobs:
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: cp -- "$BUNDLE" provenance.intoto.jsonl
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: release-provenance
-          path: provenance.intoto.jsonl
-          if-no-files-found: error
-          retention-days: 7
+      - name: Upload provenance to draft
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          release="$(gh release view "$TAG" --json isDraft,name)"
+          jq -e --arg name "INCOMPLETE: $TAG" '.isDraft and .name == $name' <<< "$release" >/dev/null
+          gh release upload "$TAG" provenance.intoto.jsonl
+          gh release edit "$TAG" --title "$TAG"

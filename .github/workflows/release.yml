@@ -108,8 +108,10 @@ jobs:
         if: always()
         shell: bash
         run: |
-          gpgconf --kill all || true
-          rm -rf -- "$GNUPGHOME"
+          if [[ -n "${GNUPGHOME:-}" ]]; then
+            gpgconf --kill all || true
+            rm -rf -- "$GNUPGHOME"
+          fi
 
   attest:
     needs: build

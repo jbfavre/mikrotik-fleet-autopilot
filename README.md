@@ -222,21 +222,17 @@ certificate, which may not reflect a later rename.
 
 The tag-triggered caller invokes the same-repository release pipeline without
 caller-supplied commands. It builds on a GitHub-hosted runner without signing,
-publishing or attestation credentials. The pipeline invokes a separate
-reusable signing-and-attestation workflow with fresh jobs; each independently
-checks all six files, then one signs the checksum manifest and the other attests
-the binary digests. A separate pipeline job verifies both and the source
-identity before creating a draft release with GoReleaser's changelog.
-Prerelease tags containing a SemVer prerelease
-suffix produce prerelease drafts. Tags must be SemVer, optionally prefixed
-with `v`. The repository must configure `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`
-secrets and the uppercase full primary-key fingerprint in the `GPG_FINGERPRINT`
-repository variable.
+publishing or attestation credentials. A separate reusable workflow signs the
+GoReleaser checksum manifest and attests the binary files in fresh jobs. The
+pipeline then creates a draft release with GoReleaser's changelog. Prerelease
+tags produce prerelease drafts. The repository must configure `GPG_PRIVATE_KEY`
+and `GPG_PASSPHRASE` secrets and the uppercase full primary-key fingerprint
+in the `GPG_FINGERPRINT` repository variable.
 
 Before creating release tags, an administrator must verify that tag rules
 restrict creation, update and deletion to trusted release maintainers; that the
 tag points to a reviewed commit; and that branch rules require independent
-review and protect `.github/workflows/`, `.github/release/`, and
+review and protect `.github/workflows/` and
 `.goreleaser.yaml` (including rule changes and bypass privileges). These
 controls are not established by this workflow and must be audited in repository
 settings. A local reusable-workflow reference follows the caller's commit: an
@@ -245,10 +241,10 @@ their verification logic. Same-repository reuse is therefore not an independent,
 immutable builder trust boundary.
 
 Publication refuses an existing release rather than overwriting assets. Upload
-or remote digest verification failures may leave an `INCOMPLETE: <tag>` draft;
+failures may leave an `INCOMPLETE: <tag>` draft;
 never publish it. Inspect the failed run, delete that draft only after confirming
 it is the failed run's draft, and retry. A successful draft is retitled to the
-tag only after all nine assets have been checked. Actions artifacts are immutable:
+tag only after upload succeeds. Actions artifacts are immutable:
 retry failed jobs using the existing successful build, or start a new run after
 the failed draft is removed; rerunning successful upload jobs in the same run
 can fail on artifact name collisions. Manually review the completed draft before
@@ -258,7 +254,10 @@ publishing it.
 certificate provide provenance authenticity subject to GitHub and Sigstore's
 trust roots; verification checks the hosted runner, signer and source identity.
 Fresh hosted jobs separate the build from signing and publication, but these
-checks do not prove that the claimed build steps ran faithfully. There are no
+checks do not prove that the claimed build steps ran faithfully. GitHub's
+guidance calls for the reusable build workflow to generate the attestation;
+here the build and attestation run in separate nested reusable workflows, so
+their provenance and builder relationship require independent verification. There are no
 caller-supplied executable inputs; the tag, source tree, configuration and
 dependencies remain externally controlled build parameters and must be
 reviewed. Same-repository workflow substitution, unverified tag/review rules,

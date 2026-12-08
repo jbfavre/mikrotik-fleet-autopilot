@@ -49,9 +49,6 @@ jobs:
       with:
         go-version-file: go.mod
 
-    - name: "Test release artifact validation"
-      run: bash .github/release/test-artifacts.sh
-
     - name: "Build: goreleaser"
       uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
       with:

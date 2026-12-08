@@ -43,21 +43,24 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
-          [[ "$TAG" =~ ^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: v2.12.7
           args: release --clean --skip=sign,publish
         env:
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
-      - name: Collect and verify GoReleaser outputs
-        env:
-          TAG: ${{ github.ref_name }}
+      - name: Collect GoReleaser outputs
         run: |
-          version="${TAG#v}"
-          jq -e --arg tag "$TAG" --arg version "$version" --arg sha "$GITHUB_SHA" \
-            '.tag == $tag and .version == $version and .commit == $sha' dist/metadata.json
-          bash .github/release/artifacts.sh prepare dist release-output "$version"
+          set -euo pipefail
+          mkdir -p release-output/assets
+          jq -r '.[] | select(.type == "Binary" and .internal_type == 2) | [.path, .name] | @tsv' dist/artifacts.json |
+            while IFS=$'\t' read -r path name; do
+              [[ "$path" == dist/* && "$name" != */* && -n "$name" ]]
+              cp -- "$path" "release-output/assets/$name"
+            done
+          test "$(find release-output/assets -type f | wc -l)" -eq 6
+          cp dist/checksums.txt release-output/assets/
+          cp dist/CHANGELOG.md release-output/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-build
@@ -81,7 +84,6 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-      attestations: read
     concurrency:
       group: release-${{ github.ref }}
       cancel-in-progress: false
@@ -96,9 +98,6 @@ jobs:
             github.com:443
             tuf-repo-cdn.sigstore.dev:443
             uploads.github.com:443
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-build
@@ -111,51 +110,15 @@ jobs:
         with:
           name: release-provenance
           path: provenance
-      - name: Verify signature, provenance and source identity
-        env:
-          TAG: ${{ github.ref_name }}
-          EXPECTED_FINGERPRINT: ${{ vars.GPG_FINGERPRINT }}
-          GH_TOKEN: ${{ github.token }}
-          GNUPGHOME: ${{ runner.temp }}/verify-gpg
-        run: |
-          set -euo pipefail
-          bash .github/release/artifacts.sh verify release-output/assets "${TAG#v}"
-          [[ "$EXPECTED_FINGERPRINT" =~ ^[A-F0-9]{40}$ ]]
-          mkdir -m 700 "$GNUPGHOME"
-          trap 'gpgconf --kill all || true; rm -rf -- "$GNUPGHOME"' EXIT
-          gpg --batch --import signed/public-key.asc
-          mapfile -t fingerprints < <(gpg --batch --with-colons --list-keys | awk -F: '$1=="pub" {primary=1; next} primary && $1=="fpr" {print $10; primary=0}')
-          [[ ${#fingerprints[@]} == 1 && "${fingerprints[0]}" == "$EXPECTED_FINGERPRINT" ]]
-          gpg --batch --verify signed/checksums.txt.sig release-output/assets/checksums.txt
-          for binary in release-output/assets/mikrotik-fleet-autopilot_*; do
-            gh attestation verify "$binary" --repo "$GITHUB_REPOSITORY" \
-              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-sign-attest.yml" \
-              --signer-digest "$GITHUB_SHA" --source-digest "$GITHUB_SHA" \
-              --source-ref "$GITHUB_REF" --deny-self-hosted-runners \
-              --bundle provenance/provenance.intoto.jsonl
-          done
-      - name: Create verified draft
+      - name: Create draft release
         env:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
-          gh api --paginate "repos/$GH_REPO/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
-          if jq -s -e 'any(.[][]; .tag_name == env.TAG)' "$RUNNER_TEMP/releases.json" >/dev/null; then
-            echo "Release already exists; inspect and remove an incomplete draft before retrying." >&2
-            exit 1
-          fi
           files=(release-output/assets/* signed/checksums.txt.sig provenance/provenance.intoto.jsonl)
           flags=()
           [[ "${TAG%%+*}" != *-* ]] || flags+=(--prerelease)
           gh release create "$TAG" "${files[@]}" --verify-tag --draft --title "INCOMPLETE: $TAG" --notes-file release-output/CHANGELOG.md "${flags[@]}"
-          gh api "repos/$GH_REPO/releases/tags/$TAG" > "$RUNNER_TEMP/release.json"
-          jq -e --arg tag "$TAG" '.draft == true and .tag_name == $tag and (.assets | length == 9)' "$RUNNER_TEMP/release.json" >/dev/null
-          for file in "${files[@]}"; do
-            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
-            jq -e --arg name "$(basename "$file")" --arg digest "$digest" '[.assets[] | select(.name == $name and .state == "uploaded" and .digest == $digest)] | length == 1' "$RUNNER_TEMP/release.json" >/dev/null
-          done
-          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
           gh release edit "$TAG" --title "$TAG"

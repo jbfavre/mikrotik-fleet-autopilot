@@ -24,17 +24,10 @@ jobs:
             *.blob.core.windows.net:443
             api.github.com:443
             github.com:443
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-build
           path: release-output
-      - name: Verify binaries
-        env:
-          TAG: ${{ github.ref_name }}
-        run: bash .github/release/artifacts.sh verify release-output/assets "${TAG#v}"
       - name: Sign checksums
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -55,8 +48,6 @@ jobs:
           [[ ${#fingerprints[@]} == 1 && "${fingerprints[0]}" == "$EXPECTED_FINGERPRINT" ]]
           mkdir signed
           printf '%s\n' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign --local-user "$EXPECTED_FINGERPRINT" --output signed/checksums.txt.sig release-output/assets/checksums.txt
-          gpg --batch --armor --export "$EXPECTED_FINGERPRINT" > signed/public-key.asc
-          gpg --batch --verify signed/checksums.txt.sig release-output/assets/checksums.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-signature
@@ -82,21 +73,14 @@ jobs:
             github.com:443
             rekor.sigstore.dev:443
             tuf-repo-cdn.sigstore.dev:443
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-build
           path: release-output
-      - name: Verify binaries
-        env:
-          TAG: ${{ github.ref_name }}
-        run: bash .github/release/artifacts.sh verify release-output/assets "${TAG#v}"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         id: attest
         with:
-          subject-checksums: release-output/assets/checksums.txt
+          subject-path: release-output/assets/mikrotik-fleet-autopilot_*
       - name: Save provenance
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}

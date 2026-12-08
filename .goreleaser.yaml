@@ -38,11 +38,9 @@ signs:
       - "${signature}"
       - "${artifact}"
 
-
 snapshot:
   version_template: "0.0.0-snapshot-{{ .ShortCommit }}"
 
 release:
   draft: true
   prerelease: auto
-  name_template: "INCOMPLETE: {{ .Tag }}"

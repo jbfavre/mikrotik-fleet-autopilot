@@ -38,6 +38,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+          ref: ${{ github.ref_name }}
       - name: "Setup Go"
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -49,12 +50,12 @@ jobs:
         run: test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
       - name: "Refuse an existing release"
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           tags="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')"
-          if grep -Fxq -- "$TAG" <<< "$tags"; then
+          if grep -Fxq -- "$RELEASE_TAG" <<< "$tags"; then
             echo "A release for this tag already exists; refusing to overwrite it." >&2
             exit 1
           fi
@@ -116,6 +117,8 @@ jobs:
   attest:
     needs: build
     uses: ./.github/workflows/release-sign-attest.yml
+    with:
+      release-tag: ${{ github.ref_name }}
     permissions:
       contents: write
       id-token: write

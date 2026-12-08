@@ -3,7 +3,7 @@ name: Release attestation
 on:
   workflow_call:
     inputs:
-      artifact-path:
+      release-tag:
             required: true
             type: string
 
@@ -35,7 +35,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.release-name }}
         run: |
           mkdir -p dist && cd dist
           gh release download "$RELEASE_TAG"
@@ -51,7 +51,7 @@ jobs:
           BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.release-name }}
         run: |
           cp -- "$BUNDLE_PATH" dist/provenance.intoto.jsonl
           gh release upload "$RELEASE_TAG" dist/provenance.intoto.jsonl --clobber

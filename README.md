@@ -169,8 +169,13 @@ the fingerprint against that trusted value, then verify the manifest **before**
 checking its files:
 
 ```bash
-gpg --show-keys --with-fingerprint release-signing-key.asc
+set -euo pipefail
+EXPECTED_FINGERPRINT=FULL_TRUSTED_PRIMARY_KEY_FINGERPRINT
+export GNUPGHOME="$(mktemp -d)"
+trap 'gpgconf --kill all || true; rm -rf -- "$GNUPGHOME"' EXIT
 gpg --import release-signing-key.asc
+mapfile -t fingerprints < <(gpg --with-colons --list-keys | awk -F: '$1=="pub" {primary=1; next} primary && $1=="fpr" {print $10; primary=0}')
+[[ ${#fingerprints[@]} == 1 && "${fingerprints[0]}" == "$EXPECTED_FINGERPRINT" ]]
 gpg --verify checksums.txt.sig checksums.txt
 sha256sum --strict --check checksums.txt
 ```
@@ -194,7 +199,7 @@ for binary in mikrotik-fleet-autopilot_*; do
     --signer-workflow jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-pipeline.yml \
     --signer-digest "$APPROVED_SIGNER_DIGEST" \
     --source-ref "refs/tags/$TAG" --source-digest "$SOURCE_COMMIT" \
-    --deny-self-hosted-runners --bundle provenance.intoto.jsonl
+    --deny-self-hosted-runners --bundle provenance.intoto.jsonl || exit 1
 done
 ```
 

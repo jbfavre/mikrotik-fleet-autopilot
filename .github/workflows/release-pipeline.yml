@@ -228,6 +228,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
           gh api --paginate "repos/$GH_REPO/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
           if jq -s -e --arg tag "$TAG" 'any(.[][]; .tag_name == $tag)' "$RUNNER_TEMP/releases.json" >/dev/null; then
             echo "Release already exists; inspect and remove an incomplete draft before retrying." >&2
@@ -243,4 +244,5 @@ jobs:
             digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
             jq -e --arg name "$(basename "$file")" --arg digest "$digest" '[.assets[] | select(.name == $name and .state == "uploaded" and .digest == $digest)] | length == 1' "$RUNNER_TEMP/release.json" >/dev/null
           done
+          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
           gh release edit "$TAG" --title "$TAG"

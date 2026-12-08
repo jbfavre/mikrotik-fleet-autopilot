@@ -101,7 +101,8 @@ jobs:
           mkdir -p dist
           TEST_PKGS=$(go list ./... | grep -v "common/sshmocks_test")
           printf "Running tests with coverage..."
-          go test -coverprofile=dist/coverage.out "${TEST_PKGS}"
+          # shellcheck disable=SC2086
+          go test -coverprofile=dist/coverage.out ${TEST_PKGS}
           printf "=== Coverage by Package ==="
           go tool cover -func=dist/coverage.out | grep -v "^mode:"
           rm -rf dist

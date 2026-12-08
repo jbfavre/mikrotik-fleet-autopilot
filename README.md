@@ -221,10 +221,12 @@ certificate, which may not reflect a later rename.
 ### Release operation
 
 The tag-triggered workflow builds on a GitHub-hosted runner without signing,
-publishing or attestation credentials. It calls a separate reusable workflow
-to sign the GoReleaser checksum manifest and attest the binary files, then
-creates a draft release with GoReleaser's changelog. Prerelease tags produce
-prerelease drafts. The repository must configure `GPG_PRIVATE_KEY` and
+publishing or attestation credentials. It transfers GoReleaser's complete
+`dist/` directory to a separate reusable workflow, which signs the checksum
+manifest and attests the built binaries. The release job creates a draft with
+the six named binaries, checksum manifest, signature and provenance bundle,
+using GoReleaser's changelog. Prerelease tags produce prerelease drafts. The
+repository must configure `GPG_PRIVATE_KEY` and
 `GPG_PASSPHRASE` secrets and the uppercase full primary-key fingerprint in the
 `GPG_FINGERPRINT` repository variable.
 

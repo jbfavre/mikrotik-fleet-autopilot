@@ -101,7 +101,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          files=(dist/mikrotik-fleet-autopilot_* dist/checksums.txt signed/checksums.txt.sig provenance/provenance.intoto.jsonl)
+          mkdir release-assets
+          jq -r '.[] | select(.type == "Binary" and .internal_type == 2) | [.path, .name] | @tsv' dist/artifacts.json |
+            while IFS=$'\t' read -r path name; do
+              [[ "$path" == dist/* && "$name" != */* && -n "$name" ]]
+              ln -- "$path" "release-assets/$name"
+            done
+          test "$(find release-assets -type f | wc -l)" -eq 6
+          files=(release-assets/* dist/checksums.txt signed/checksums.txt.sig provenance/provenance.intoto.jsonl)
           flags=()
           [[ "${TAG%%+*}" != *-* ]] || flags+=(--prerelease)
           gh release create "$TAG" "${files[@]}" --verify-tag --draft --title "INCOMPLETE: $TAG" --notes-file dist/CHANGELOG.md "${flags[@]}"

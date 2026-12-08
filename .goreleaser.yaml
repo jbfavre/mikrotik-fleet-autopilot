@@ -27,14 +27,9 @@ checksum:
 signs:
   - artifacts: checksum
     cmd: gpg
-    stdin: "{{ .Env.GPG_PASSPHRASE }}"
     args:
       - --batch
       - --yes
-      - --pinentry-mode
-      - loopback
-      - --passphrase-fd
-      - "0"
       - --armor
       - --detach-sign
       - --local-user
@@ -42,6 +37,7 @@ signs:
       - --output
       - "${signature}"
       - "${artifact}"
+
 
 snapshot:
   version_template: "0.0.0-snapshot-{{ .ShortCommit }}"

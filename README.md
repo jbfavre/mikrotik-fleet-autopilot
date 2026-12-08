@@ -184,8 +184,8 @@ The key fingerprint is a trust decision; a key downloaded alongside the release
 is not sufficient. The manifest signature authenticates the checksums, not the
 build process.
 
-The downloadable `provenance.intoto.jsonl` contains signed provenance for the
-six binaries, not for `checksums.txt`. With a recent GitHub CLI, verify each
+The downloadable `provenance.intoto.jsonl` contains signed provenance for all
+release artifacts. With a recent GitHub CLI, verify each
 downloaded binary against an independently approved signer digest and the
 expected source tag **and** commit:
 

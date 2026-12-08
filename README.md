@@ -161,23 +161,102 @@ the binaries are in target-specific subdirectories of `dist/`; `dist/artifacts.j
 maps the release asset names to their local paths. Cross-compilation does not
 verify discovery behavior on each target platform.
 
-Tagged releases also include `provenance.intoto.jsonl`, a signed attestation for the
-binary assets listed in `checksums.txt`. To verify a downloaded binary using
-the GitHub CLI, replace `BINARY` with its filename:
+### Verify a tagged release
+
+Obtain the release signing public key and its full primary fingerprint through a
+separately trusted channel. Import the key into a dedicated GPG keyring, check
+the fingerprint against that trusted value, then verify the manifest **before**
+checking its files:
 
 ```bash
-gh attestation verify BINARY \
-  --repo jbfavre/mikrotik-fleet-autopilot \
-  --signer-workflow jbfavre/mikrotik-fleet-autopilot/.github/workflows/release.yml \
-  --bundle provenance.intoto.jsonl
+set -euo pipefail
+EXPECTED_FINGERPRINT=FULL_TRUSTED_PRIMARY_KEY_FINGERPRINT
+export GNUPGHOME="$(mktemp -d)"
+trap 'gpgconf --kill all || true; rm -rf -- "$GNUPGHOME"' EXIT
+gpg --import release-signing-key.asc
+mapfile -t fingerprints < <(gpg --with-colons --list-keys | awk -F: '$1=="pub" {primary=1; next} primary && $1=="fpr" {print $10; primary=0}')
+[[ ${#fingerprints[@]} == 1 && "${fingerprints[0]}" == "$EXPECTED_FINGERPRINT" ]]
+gpg --verify checksums.txt.sig checksums.txt
+sha256sum --strict --check checksums.txt
 ```
 
-The attestation covers the binaries, not `checksums.txt` itself. Verification
-with a local bundle still requires trusted roots; for offline verification,
+The key fingerprint is a trust decision; a key downloaded alongside the release
+is not sufficient. The manifest signature authenticates the checksums, not the
+build process.
+
+The downloadable `provenance.intoto.jsonl` contains signed provenance for all
+release artifacts. With a recent GitHub CLI, verify each
+downloaded binary against an independently approved signer digest and the
+expected source tag **and** commit:
+
+```bash
+TAG=v1.2.3
+SOURCE_COMMIT=FULL_EXPECTED_TAG_COMMIT_SHA
+APPROVED_SIGNER_DIGEST=FULL_APPROVED_WORKFLOW_COMMIT_SHA
+for binary in mikrotik-fleet-autopilot_*; do
+  gh attestation verify "$binary" \
+    --repo jbfavre/mikrotik-fleet-autopilot \
+    --signer-workflow jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-sign-attest.yml \
+    --signer-digest "$APPROVED_SIGNER_DIGEST" \
+    --source-ref "refs/tags/$TAG" --source-digest "$SOURCE_COMMIT" \
+    --deny-self-hosted-runners --bundle provenance.intoto.jsonl || exit 1
+done
+```
+
+In this same-repository design the signer digest is the commit containing the
+reusable workflow, normally the tagged source commit, **not** a hash of the
+workflow file. Independently review and approve that commit's caller, reusable
+workflow, release scripts and GoReleaser configuration before adding its digest
+to your own allowlist. Do not derive the approved digest solely from the
+attestation or release being verified. Repeat the approval for each new signer
+commit, even if the workflow file is unchanged. Check that the tag resolves to
+the expected commit using a trusted source; the tag name alone can be moved.
+
+Verification with a local bundle still requires trusted roots; for offline verification,
 download them separately as described in
 [GitHub's offline verification guide](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/verify-attestations-offline).
 The repository identity is checked against the name recorded in the signing
 certificate, which may not reflect a later rename.
+
+### Release operation
+
+The tag-triggered workflow builds, signs the checksum manifest and creates a
+draft release with GoReleaser on a GitHub-hosted runner. The build job has
+access to the signing key and release publishing credentials, but not
+attestation permissions. It transfers GoReleaser's complete `dist/` directory
+to a separate reusable workflow, which attests the binaries and uploads the
+provenance bundle to the draft. GoReleaser supplies the six named binaries,
+checksum, signature and changelog. Prerelease tags produce prerelease drafts.
+The repository must configure `GPG_PRIVATE_KEY` and
+`GPG_PASSPHRASE` secrets and the uppercase full primary-key fingerprint in the
+`GPG_FINGERPRINT` repository variable.
+
+Before creating release tags, an administrator must verify that tag rules
+restrict creation, update and deletion to trusted release maintainers; that the
+tag points to a reviewed commit; and that branch rules require independent
+review and protect `.github/workflows/` and
+`.goreleaser.yaml` (including rule changes and bypass privileges). These
+controls are not established by this workflow and must be audited in repository
+settings. A local reusable-workflow reference follows the caller's commit.
+
+Publication refuses an existing release rather than overwriting assets. A
+failed build, upload or attestation may leave an `INCOMPLETE: <tag>` draft;
+never publish it. The draft is retitled only after provenance is uploaded. If
+attestation fails, retry the failed job using the existing successful build.
+If provenance was uploaded but retitling failed, inspect the draft, remove its
+provenance asset, then retry the attestation job. To restart the build, delete
+the incomplete draft only after confirming it belongs to the failed run, then
+start a new run. Actions artifacts are immutable; rerunning a successful upload
+in the same run can fail on an artifact name collision. Manually review the
+completed draft before publishing it.
+
+**SLSA Build Level 3 is not demonstrated.** GitHub's signed attestation and
+certificate provide provenance authenticity subject to GitHub and Sigstore's
+trust roots; verification checks the hosted runner, signer and source identity.
+The workflow has not been assessed against every requirement in the
+[SLSA v1.2 Build track](https://slsa.dev/spec/v1.2/build-requirements), so no
+SLSA Build Level is claimed. Signed checksums, signed provenance and SLSA
+conformance are separate properties.
 
 ## Development
 

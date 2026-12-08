@@ -121,7 +121,7 @@ jobs:
 
   attest:
     needs: build
-    uses: ./.github/workflows/release-sign-attest.yml
+    uses: ./.github/workflows/release-attest.yml
     with:
       release-tag: ${{ github.ref_name }}
     permissions:

@@ -184,7 +184,7 @@ The key fingerprint is a trust decision; a key downloaded alongside the release
 is not sufficient. The manifest signature authenticates the checksums, not the
 build process.
 
-The downloadable `provenance.intoto.jsonl` contains signed provenance for all
+The downloadable provenance file (`release-${TAG}.intoto.jsonl`) contains signed provenance for all
 release artifacts. With a recent GitHub CLI, verify each
 downloaded binary against an independently approved signer digest and the
 expected source tag **and** commit:
@@ -196,10 +196,10 @@ APPROVED_SIGNER_DIGEST=FULL_APPROVED_WORKFLOW_COMMIT_SHA
 for binary in mikrotik-fleet-autopilot_*; do
   gh attestation verify "$binary" \
     --repo jbfavre/mikrotik-fleet-autopilot \
-    --signer-workflow jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-sign-attest.yml \
+    --signer-workflow jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-attest.yml \
     --signer-digest "$APPROVED_SIGNER_DIGEST" \
-    --source-ref "refs/tags/$TAG" --source-digest "$SOURCE_COMMIT" \
-    --deny-self-hosted-runners --bundle provenance.intoto.jsonl || exit 1
+    --source-ref "refs/tags/${TAG}" --source-digest "$SOURCE_COMMIT" \
+    --deny-self-hosted-runners --bundle release-${TAG}.intoto.jsonl || exit 1
 done
 ```
 

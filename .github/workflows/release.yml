@@ -45,22 +45,10 @@ jobs:
           args: release --clean --skip=sign,publish
         env:
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
-      - name: Collect GoReleaser outputs
-        run: |
-          set -euo pipefail
-          mkdir -p release-output/assets
-          jq -r '.[] | select(.type == "Binary" and .internal_type == 2) | [.path, .name] | @tsv' dist/artifacts.json |
-            while IFS=$'\t' read -r path name; do
-              [[ "$path" == dist/* && "$name" != */* && -n "$name" ]]
-              cp -- "$path" "release-output/assets/$name"
-            done
-          test "$(find release-output/assets -type f | wc -l)" -eq 6
-          cp dist/checksums.txt release-output/assets/
-          cp dist/CHANGELOG.md release-output/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: release-build
-          path: release-output/
+          name: goreleaser-dist
+          path: dist/
           if-no-files-found: error
           retention-days: 7
 
@@ -96,8 +84,8 @@ jobs:
             uploads.github.com:443
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release-build
-          path: release-output
+          name: goreleaser-dist
+          path: dist
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-signature
@@ -113,8 +101,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          files=(release-output/assets/* signed/checksums.txt.sig provenance/provenance.intoto.jsonl)
+          files=(dist/mikrotik-fleet-autopilot_* dist/checksums.txt signed/checksums.txt.sig provenance/provenance.intoto.jsonl)
           flags=()
           [[ "${TAG%%+*}" != *-* ]] || flags+=(--prerelease)
-          gh release create "$TAG" "${files[@]}" --verify-tag --draft --title "INCOMPLETE: $TAG" --notes-file release-output/CHANGELOG.md "${flags[@]}"
+          gh release create "$TAG" "${files[@]}" --verify-tag --draft --title "INCOMPLETE: $TAG" --notes-file dist/CHANGELOG.md "${flags[@]}"
           gh release edit "$TAG" --title "$TAG"

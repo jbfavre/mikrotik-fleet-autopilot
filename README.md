@@ -196,7 +196,7 @@ APPROVED_SIGNER_DIGEST=FULL_APPROVED_WORKFLOW_COMMIT_SHA
 for binary in mikrotik-fleet-autopilot_*; do
   gh attestation verify "$binary" \
     --repo jbfavre/mikrotik-fleet-autopilot \
-    --signer-workflow jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-sign-attest.yml \
+    --signer-workflow jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-attest.yml \
     --signer-digest "$APPROVED_SIGNER_DIGEST" \
     --source-ref "refs/tags/$TAG" --source-digest "$SOURCE_COMMIT" \
     --deny-self-hosted-runners --bundle provenance.intoto.jsonl || exit 1

@@ -1,11 +1,11 @@
-name: Release attestation
+name: Generate release attestation
 
 on:
   workflow_call:
     inputs:
       release-tag:
-            required: true
-            type: string
+        required: true
+        type: string
 
 permissions: {}
 
@@ -16,6 +16,7 @@ jobs:
       contents: write
       id-token: write
       attestations: write
+
     steps:
       - name: "Harden the runner (Block policy enabled)"
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -38,21 +39,58 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
-          mkdir -p dist && cd dist
-          gh release download "$RELEASE_TAG"
+          mkdir -p dist
+          gh release download "$RELEASE_TAG" \
+            --repo "$GH_REPO" \
+            --dir dist
 
-      - name: "Attest release artifacts"
-        id: attest
+      - name: "Generate & attest provenance file"
+        id: attest-provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*
 
+      - name: "Verify provenance and generate vsa"
+        id: vsa
+        uses: slsa-framework/actions/verify/build@a290178ab878c44f242a4acea6fbdf67b556cc04
+        with:
+          attestation: ${{ steps.attest-provenance.outputs.bundle-path }}
+          expected-source: github.com/${{ github.repository }}
+          expected-tag: ${{ github.ref_name }}
+          expected-versioned-tag: ${{ github.ref_name }}
+          level: 3
+          require-signatures: true
+          signer: sigstore::https://token.actions.githubusercontent.com::https://github.com/${{ github.repository }}/.github/workflows/release-attest.yml@refs/tags/${{ inputs.release-tag }}
+          trusted-builders: |
+            https://github.com/${{ github.repository }}/.github/workflows/release-attest.yml@refs/tags/${{ inputs.release-tag }}
+          vsa: true
+          version: v0.1.2
+
+      - name: "Generate vsa predicate"
+        id: vsa-predicate
+        env:
+          RELEASE_TAG: ${{ inputs.release-tag }}
+          VSA: ${{ steps.vsa.outputs.vsa }}
+        run: |
+          jq '.predicate' ${VSA} > "release-${RELEASE_TAG}.vsa.predicate.json"
+
+      - name: "Attest VSA predicate"
+        id: attest-vsa
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+          predicate-type: https://slsa.dev/verification_summary/v1
+          predicate-path: release-${{ inputs.release-tag }}.vsa.predicate.json
+
       - name: "Upload provenance to release"
         env:
-          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+          PROVENANCE_PATH: ${{ steps.attest-provenance.outputs.bundle-path }}
+          VSA_PATH: ${{ steps.attest-vsa.outputs.bundle-path }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
-          cp -- "$BUNDLE_PATH" dist/release-"$RELEASE_TAG".intoto.jsonl
-          gh release upload "$RELEASE_TAG" dist/release-"$RELEASE_TAG".intoto.jsonl --clobber
+          cp -- "$PROVENANCE_PATH" release-"$RELEASE_TAG".provenance.intoto.jsonl
+          cp -- "$VSA_PATH" release-"$RELEASE_TAG".vsa.intoto.jsonl
+          gh release upload "$RELEASE_TAG" release-"$RELEASE_TAG".provenance.intoto.jsonl
+          gh release upload "$RELEASE_TAG" release-"$RELEASE_TAG".vsa.intoto.jsonl

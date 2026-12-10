@@ -1,9 +1,9 @@
-name: Release build
+name: Build release artifacts
 
 on:
   push:
     tags:
-      - "*"
+      - "v*"
 
 permissions:
   contents: read
@@ -34,6 +34,13 @@ jobs:
             sum.golang.org:443
             uploads.github.com:443
 
+      - name: "Install Git for act"
+        if: env.ACT == 'true'
+        run:  |
+          apt-get update && apt-get install -y --no-install-recommends \
+            build-essential \
+            ca-certificates git gh
+
       - name: "Checkout repository"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,8 +56,8 @@ jobs:
 
       - name: "Validate tag"
         env:
-          TAG: ${{ github.ref_name }}
-        run: test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: test "$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")" = "$GITHUB_SHA"
 
       - name: "Refuse an existing release"
         env:
@@ -124,6 +131,17 @@ jobs:
     uses: ./.github/workflows/release-attest.yml
     with:
       release-tag: ${{ github.ref_name }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+
+  verify:
+    needs: attest
+    uses: ./.github/workflows/release-verify.yml
+    with:
+      release-tag: ${{ github.ref_name }}
+      release-commit: ${{ github.sha }}
     permissions:
       contents: write
       id-token: write

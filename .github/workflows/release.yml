@@ -143,5 +143,6 @@ jobs:
       release-tag: ${{ github.ref_name }}
       release-commit: ${{ github.sha }}
     permissions:
-      contents: read
-      attestations: read
+      contents: write
+      id-token: write
+      attestations: write

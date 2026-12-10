@@ -61,7 +61,7 @@ jobs:
           expected-versioned-tag: ${{ github.ref_name }}
           level: 3
           require-signatures: true
-          signer: https://github.com/jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-attest.yml@refs/tags/${{ inputs.release-tag }}
+          signer: sigstore::https://token.actions.githubusercontent.com::https://github.com/jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-attest.yml@refs/tags/${{ inputs.release-tag }}
           trusted-builders: |
             https://github.com/jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-attest.yml@refs/tags/${{ inputs.release-tag }}
           vsa: true

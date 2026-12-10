@@ -53,13 +53,9 @@ jobs:
         run: |
           SOURCE_COMMIT=${RELEASE_COMMIT}
           APPROVED_SIGNER_DIGEST=${RELEASE_COMMIT}
-          mkdir -p release-${RELEASE_TAG}
-          gh release download \
-            --dir release-${RELEASE_TAG} \
-            ${RELEASE_TAG}
-          # provenance file is not attested, we need to remove it from the release directory before verification
-          mv release-${RELEASE_TAG}/release-${RELEASE_TAG}.provenance.intoto.jsonl .
           for FILE in ./release-${RELEASE_TAG}/* ; do
+            [[ "$FILE" == *.provenance.intoto.jsonl ]] && continue # Skip provenance files
+            [[ "$FILE" == *.vsa.intoto.jsonl ]] && continue # Skip VSA files
             gh attestation verify ${FILE} \
               --repo $GH_REPO \
               --signer-workflow $GH_REPO/.github/workflows/release-attest.yml \

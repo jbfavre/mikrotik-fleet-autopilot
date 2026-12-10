@@ -64,7 +64,7 @@ jobs:
           trusted-builders: |
             https://github.com/jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-attest.yml@refs/tags/${{ inputs.release-tag }}
           vsa: true
-          version: 0.1.2
+          version: v0.1.2
 
       - name: "Generate vsa predicate"
         id: vsa-predicate

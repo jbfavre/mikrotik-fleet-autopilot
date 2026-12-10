@@ -10,12 +10,15 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   attest:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: read
+      attestations: read
 
     steps:
       - name: "Harden the runner (Block policy enabled)"
@@ -40,8 +43,8 @@ jobs:
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
           mkdir -p release-${RELEASE_TAG}
-          gh release download "$RELEASE_TAG" \
-            --repo "$GH_REPO" \
+          gh release download ${RELEASE_TAG} \
+            --repo ${GH_REPO} \
             --dir release-${RELEASE_TAG}
 
       - name: "Verify release artifacts attestation"

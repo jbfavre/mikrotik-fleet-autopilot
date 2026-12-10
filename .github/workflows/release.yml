@@ -141,5 +141,6 @@ jobs:
     uses: ./.github/workflows/release-verify.yml
     with:
       release-tag: ${{ github.ref_name }}
+      release-commit: ${{ github.sha }}
     permissions:
       contents: read

@@ -6,6 +6,9 @@ on:
       release-tag:
         required: true
         type: string
+      release-commit:
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -36,30 +39,31 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
-          mkdir -p dist
+          mkdir -p release-${RELEASE_TAG}
           gh release download "$RELEASE_TAG" \
             --repo "$GH_REPO" \
-            --dir dist
+            --dir release-${RELEASE_TAG}
 
       - name: "Verify release artifacts attestation"
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release-tag }}
+          RELEASE_COMMIT: ${{ inputs.release-commit }}
         run: |
-          SOURCE_COMMIT=$(git rev-parse ${RELEASE_TAG})
-          APPROVED_SIGNER_DIGEST=$(git rev-parse ${RELEASE_TAG})
+          SOURCE_COMMIT=${RELEASE_COMMIT}
+          APPROVED_SIGNER_DIGEST=${RELEASE_COMMIT}
           mkdir -p release-${RELEASE_TAG}
           gh release download \
             --dir release-${RELEASE_TAG} \
             ${RELEASE_TAG}
           # provenance file is not attested, we need to remove it from the release directory before verification
-          mv release-${RELEASE_TAG}/release-${RELEASE_TAG}.intoto.jsonl .
+          mv release-${RELEASE_TAG}/release-${RELEASE_TAG}.provenance.intoto.jsonl .
           for FILE in ./release-${RELEASE_TAG}/* ; do
             gh attestation verify ${FILE} \
               --repo $GH_REPO \
               --signer-workflow $GH_REPO/.github/workflows/release-attest.yml \
               --signer-digest ${APPROVED_SIGNER_DIGEST} \
               --source-ref "refs/tags/${RELEASE_TAG}" --source-digest ${SOURCE_COMMIT} \
-              --deny-self-hosted-runners --bundle ./release-${RELEASE_TAG}.intoto.jsonl || exit 1
+              --deny-self-hosted-runners --bundle ./release-${RELEASE_TAG}.provenance.intoto.jsonl || exit 1
           done

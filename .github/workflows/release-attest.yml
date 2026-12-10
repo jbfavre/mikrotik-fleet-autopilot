@@ -54,7 +54,6 @@ jobs:
         id: vsa
         uses: slsa-framework/actions/verify/build@a290178ab878c44f242a4acea6fbdf67b556cc04
         with:
-          artifacts: dist/*
           attestation: ${{ steps.attest-provenance.outputs.bundle-path }}
           expected-source: github.com/${{ github.repository }}
           expected-tag: ${{ github.ref_name }}
@@ -65,6 +64,7 @@ jobs:
           trusted-builders: |
             https://github.com/jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-attest.yml@refs/tags/${{ inputs.release-tag }}
           vsa: true
+          version: 0.1.2
 
       - name: "Generate vsa predicate"
         id: vsa-predicate

@@ -144,3 +144,4 @@ jobs:
       release-commit: ${{ github.sha }}
     permissions:
       contents: read
+      attestations: read

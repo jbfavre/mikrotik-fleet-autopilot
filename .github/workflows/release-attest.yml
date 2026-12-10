@@ -56,7 +56,7 @@ jobs:
         with:
           artifacts: dist/*
           attestation: ${{ steps.attest-provenance.outputs.bundle-path }}
-          expected-source: https://github.com/${{ github.repository }}
+          expected-source: github.com/${{ github.repository }}
           expected-tag: ${{ github.ref_name }}
           expected-versioned-tag: ${{ github.ref_name }}
           level: 3

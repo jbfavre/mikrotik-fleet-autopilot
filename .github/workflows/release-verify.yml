@@ -1,0 +1,64 @@
+name: Verify release attestation
+
+on:
+  workflow_call:
+    inputs:
+      release-tag:
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  attest:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: "Harden the runner (Block policy enabled)"
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            *.actions.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            *.blob.core.windows.net:443
+            api.github.com:443
+            fulcio.sigstore.dev:443
+            github.com:443
+            rekor.sigstore.dev:443
+            tuf-repo-cdn.sigstore.dev:443
+            uploads.github.com:443
+
+      - name: "Download release artifacts"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
+        run: |
+          mkdir -p dist
+          gh release download "$RELEASE_TAG" \
+            --repo "$GH_REPO" \
+            --dir dist
+
+      - name: "Verify release artifacts attestation"
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
+        run: |
+          SOURCE_COMMIT=$(git rev-parse ${RELEASE_TAG})
+          APPROVED_SIGNER_DIGEST=$(git rev-parse ${RELEASE_TAG})
+          mkdir -p release-${RELEASE_TAG}
+          gh release download \
+            --dir release-${RELEASE_TAG} \
+            ${RELEASE_TAG}
+          # provenance file is not attested, we need to remove it from the release directory before verification
+          mv release-${RELEASE_TAG}/release-${RELEASE_TAG}.intoto.jsonl .
+          for FILE in ./release-${RELEASE_TAG}/* ; do
+            gh attestation verify ${FILE} \
+              --repo $GH_REPO \
+              --signer-workflow $GH_REPO/.github/workflows/release-attest.yml \
+              --signer-digest ${APPROVED_SIGNER_DIGEST} \
+              --source-ref "refs/tags/${RELEASE_TAG}" --source-digest ${SOURCE_COMMIT} \
+              --deny-self-hosted-runners --bundle ./release-${RELEASE_TAG}.intoto.jsonl || exit 1
+          done

@@ -1,21 +1,18 @@
-name: Release attestation
+name: Generate release attestation
 
 on:
   workflow_call:
     inputs:
       release-tag:
-            required: true
-            type: string
+        required: true
+        type: string
 
 permissions: {}
 
 jobs:
   attest:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
+
     steps:
       - name: "Harden the runner (Block policy enabled)"
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -38,14 +35,24 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
-          mkdir -p dist && cd dist
-          gh release download "$RELEASE_TAG"
+          mkdir -p dist
+          gh release download "$RELEASE_TAG" \
+            --repo "$GH_REPO" \
+            --dir dist
 
-      - name: "Attest release artifacts"
+      - name: "Generate & attest provenance file"
         id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*
+
+      - name: "Verify provenance and generate vsa"
+        id: vsa
+        uses: slsa-framework/slsa-verifier/actions/installer@ea584f4502babc6f60d9bc799dbbb13c1caa9ee6 # 2.7.1
+        with:
+          subject-path: dist/*
+          predicate-type: 'https://slsa.dev'
+          predicate-path: 'dist/release-${{ inputs.release-tag }}.vsa.predicate.json'
 
       - name: "Upload provenance to release"
         env:
@@ -54,5 +61,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
-          cp -- "$BUNDLE_PATH" dist/release-"$RELEASE_TAG".intoto.jsonl
-          gh release upload "$RELEASE_TAG" dist/release-"$RELEASE_TAG".intoto.jsonl --clobber
+          cp -- "$BUNDLE_PATH" dist/release-"$RELEASE_TAG".provenance.intoto.jsonl
+          gh release upload "$RELEASE_TAG" dist/release-"$RELEASE_TAG".provenance.intoto.jsonl --clobber

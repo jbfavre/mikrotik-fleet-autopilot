@@ -41,6 +41,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
+          set -euo pipefail
           mkdir -p release-${RELEASE_TAG}
           gh release download ${RELEASE_TAG} \
             --repo ${GH_REPO} \

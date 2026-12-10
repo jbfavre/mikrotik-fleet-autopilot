@@ -83,7 +83,7 @@ jobs:
       - name: "Upload provenance to release"
         env:
           PROVENANCE_PATH: ${{ steps.attest-provenance.outputs.bundle-path }}
-          VSA_PATH: ${{ steps.attest-vsa.outputs.vsa }}
+          VSA_PATH: ${{ steps.attest-vsa.outputs.bundle-path }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release-tag }}

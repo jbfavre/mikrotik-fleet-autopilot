@@ -78,7 +78,9 @@ jobs:
         id: attest-vsa
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: release-${{ inputs.release-tag }}.vsa.predicate.json
+          subject-path: dist/*
+          predicate-type: https://slsa.dev/verification_summary/v1
+          predicate-path: release-${{ inputs.release-tag }}.vsa.predicate.json
 
       - name: "Upload provenance to release"
         env:

@@ -52,7 +52,7 @@ jobs:
 
       - name: "Verify provenance and generate vsa"
         id: vsa
-        uses: slsa-framework/actions/verify/build@a290178ab878c44f242a4acea6fbdf67b556cc04
+        uses: slsa-framework/actions/verify/build@7960ed5bad98a9f6ff4773221fc43a109a6fde6b
         with:
           attestation: ${{ steps.attest-provenance.outputs.bundle-path }}
           expected-source: github.com/${{ github.repository }}

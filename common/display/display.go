@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -406,8 +407,8 @@ func (d *LiveDisplay) renderLines() []string {
 	}
 	defer func() {
 		// Release all locks in reverse order to maintain consistency.
-		for i := len(d.lines) - 1; i >= 0; i-- {
-			d.lines[i].mu.Unlock()
+		for _, v := range slices.Backward(d.lines) {
+			v.mu.Unlock()
 		}
 	}()
 

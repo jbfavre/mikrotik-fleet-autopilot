@@ -300,13 +300,7 @@ func mergeInterfaces(existing []InterfaceRecord, candidates []InterfaceRecord) [
 		if candidate.MACAddress == "" && candidate.IPv4Address == "" && candidate.InterfaceName == "" && candidate.SourceInterfaceName == "" {
 			continue
 		}
-		duplicate := false
-		for _, record := range existing {
-			if record == candidate {
-				duplicate = true
-				break
-			}
-		}
+		duplicate := slices.Contains(existing, candidate)
 		if !duplicate {
 			existing = append(existing, candidate)
 		}

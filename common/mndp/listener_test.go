@@ -707,10 +707,7 @@ func TestAddObservation_ConcurrentAccess(t *testing.T) {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for i := range 20 {
-		i := i
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			mu.Lock()
 			addObservation(devByIdentity, &Device{
 				MACAddress:  fmt.Sprintf("aa:bb:cc:dd:ee:%02x", i),
@@ -718,7 +715,7 @@ func TestAddObservation_ConcurrentAccess(t *testing.T) {
 				IPv4Address: fmt.Sprintf("10.0.0.%d", i+1),
 			})
 			mu.Unlock()
-		}()
+		})
 	}
 	wg.Wait()
 	got := deduplicateDevices(devByIdentity)

@@ -12,4 +12,4 @@ jobs:
     permissions:
       contents: write # needed for storing the vsa in the repo.
       id-token: write # meeded to mint tokens for signing
-    uses: slsa-framework/source-actions/.github/workflows/compute_slsa_source.yml@350349ed7254eef6f81850aee8f7ebd8370de9e0
+    uses: slsa-framework/actions/.github/workflows/compute_slsa_source.yml@319b4deaa17afa912337a6f797b78fbe611eaf0a # v0.2.3

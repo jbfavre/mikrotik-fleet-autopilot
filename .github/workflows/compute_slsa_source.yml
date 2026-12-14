@@ -11,5 +11,5 @@ jobs:
   generate-provenance:
     permissions:
       contents: write # needed for storing the vsa in the repo.
-      id-token: write # meeded to mint yokens for signing
+      id-token: write # meeded to mint tokens for signing
     uses: slsa-framework/source-actions/.github/workflows/compute_slsa_source.yml@350349ed7254eef6f81850aee8f7ebd8370de9e0

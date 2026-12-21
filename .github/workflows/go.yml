@@ -29,6 +29,7 @@ jobs:
           api.github.com:443
           github.com:443
           go.dev:443
+          proxy.golang.org:443
           release-assets.githubusercontent.com:443
 
     - name: "Install minimal dependencies for act micro image"

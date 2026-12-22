@@ -42,7 +42,7 @@ snapshot:
   version_template: "0.0.0-snapshot-{{ .ShortCommit }}"
 
 release:
-  draft: false
+  draft: true
   prerelease: auto
 
 changelog:

@@ -47,11 +47,12 @@ checksums.txt
 checksums.txt.sig
 ```
 
-The reusable attestation job downloads the draft and compares the complete
-downloaded file set and contents to the build manifest before attestation. It
-rejects missing, extra, duplicate, malformed or changed assets, including stale
-provenance/VSA bundles. The reusable verification job independently performs the
-same exact asset-set check, expects both
+The reusable attestation job downloads assets by ID from the selected draft
+and compares the complete downloaded file set and contents to the build
+manifest before attestation. It rejects missing, extra, duplicate, malformed
+or changed assets, including stale provenance/VSA bundles. The reusable
+verification job independently selects the draft, downloads its assets by ID,
+performs the same exact asset-set check, expects both
 `release-${TAG}.provenance.intoto.jsonl` and
 `release-${TAG}.vsa.intoto.jsonl`, and verifies provenance only for the eight
 build assets. Bundle files are excluded from the provenance subject set.

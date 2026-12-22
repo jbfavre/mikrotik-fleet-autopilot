@@ -43,6 +43,85 @@ func runWorkflowStepDir(t *testing.T, workflow, step, dir string, env []string) 
 	return command.Run()
 }
 
+func TestDownloadSelectedDraftAssets(t *testing.T) {
+	tests := []struct {
+		name, releases, assets, failID string
+		fail                           bool
+	}{
+		{"valid paginated assets", `[[{"id":42,"tag_name":"v1.2.3","draft":true}]]`,
+			`[[{"id":101,"name":"checksums.txt"}],[{"id":102,"name":"release-v1.2.3.provenance.intoto.jsonl"}]]`, "", false},
+		{"published release", `[[{"id":42,"tag_name":"v1.2.3","draft":false}]]`, `[]`, "", true},
+		{"ambiguous release", `[[{"id":42,"tag_name":"v1.2.3","draft":true},{"id":43,"tag_name":"v1.2.3","draft":false}]]`, `[]`, "", true},
+		{"unsafe filename", `[[{"id":42,"tag_name":"v1.2.3","draft":true}]]`, `[[{"id":101,"name":"../escape"}]]`, "", true},
+		{"duplicate name", `[[{"id":42,"tag_name":"v1.2.3","draft":true}]]`, `[[{"id":101,"name":"file"},{"id":102,"name":"file"}]]`, "", true},
+		{"duplicate id", `[[{"id":42,"tag_name":"v1.2.3","draft":true}]]`, `[[{"id":101,"name":"file"},{"id":101,"name":"other"}]]`, "", true},
+		{"invalid id", `[[{"id":42,"tag_name":"v1.2.3","draft":true}]]`, `[[{"id":"101","name":"file"}]]`, "", true},
+		{"empty assets", `[[{"id":42,"tag_name":"v1.2.3","draft":true}]]`, `[[]]`, "", true},
+		{"download failure", `[[{"id":42,"tag_name":"v1.2.3","draft":true}]]`, `[[{"id":101,"name":"file"},{"id":102,"name":"other"}]]`, "101", true},
+	}
+	workflows := []struct{ file, step, output string }{
+		{"release-attest.yml", "Download draft release artifacts", "dist"},
+		{"release-verify.yml", "Download release artifacts", "release-assets"},
+	}
+	for _, workflow := range workflows {
+		for _, tt := range tests {
+			t.Run(workflow.file+"/"+tt.name, func(t *testing.T) {
+				dir := t.TempDir()
+				mock := `#!/bin/sh
+printf '%s\n' "$*" >> "$CALLS"
+case "$*" in
+  'api --paginate --slurp repos/owner/repo/releases') printf '%s' "$RELEASES" ;;
+  'api --paginate --slurp repos/owner/repo/releases/42/assets') printf '%s' "$ASSETS" ;;
+  'api -H Accept: application/octet-stream repos/owner/repo/releases/assets/'*)
+    id="${4##*/}"
+    [ "$id" != "$FAIL_ID" ] || exit 1
+    printf 'asset-%s' "$id" ;;
+  *) exit 1 ;;
+esac
+`
+				if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(mock), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				calls := filepath.Join(dir, "calls")
+				env := []string{
+					"PATH=" + dir + string(os.PathListSeparator) + os.Getenv("PATH"),
+					"GH_REPO=owner/repo", "RELEASE_TAG=v1.2.3", "RUNNER_TEMP=" + dir,
+					"CALLS=" + calls, "RELEASES=" + tt.releases, "ASSETS=" + tt.assets, "FAIL_ID=" + tt.failID,
+				}
+				err := runWorkflowStepDir(t, workflow.file, workflow.step, dir, env)
+				if (err != nil) != tt.fail {
+					t.Fatalf("download returned %v, want failure %v", err, tt.fail)
+				}
+				data, err := os.ReadFile(calls)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !tt.fail {
+					want := "api --paginate --slurp repos/owner/repo/releases\n" +
+						"api --paginate --slurp repos/owner/repo/releases/42/assets\n" +
+						"api -H Accept: application/octet-stream repos/owner/repo/releases/assets/101\n" +
+						"api -H Accept: application/octet-stream repos/owner/repo/releases/assets/102\n"
+					if string(data) != want {
+						t.Fatalf("unexpected API calls: %s", data)
+					}
+					for name, content := range map[string]string{
+						"checksums.txt": "asset-101", "release-v1.2.3.provenance.intoto.jsonl": "asset-102",
+					} {
+						got, err := os.ReadFile(filepath.Join(dir, workflow.output, name))
+						if err != nil || string(got) != content {
+							t.Fatalf("downloaded %s = %q, %v", name, got, err)
+						}
+					}
+				} else if tt.failID == "" && strings.Contains(string(data), "releases/assets/") {
+					t.Fatalf("downloaded assets with invalid metadata: %s", data)
+				} else if tt.failID != "" && strings.Contains(string(data), "releases/assets/102") {
+					t.Fatalf("continued after download failure: %s", data)
+				}
+			})
+		}
+	}
+}
+
 func TestReleaseAssetSteps(t *testing.T) {
 	const tag = "v1.2.3-rc1"
 	type asset struct {

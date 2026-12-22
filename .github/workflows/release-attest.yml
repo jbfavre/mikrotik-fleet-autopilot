@@ -63,10 +63,21 @@ jobs:
               if length == 1 and .[0].draft == true and (.[0].id | type == "number")
               then .[0].id else error("Expected exactly one draft release") end')"
           gh api --paginate --slurp "repos/$GH_REPO/releases/$release_id/assets" > "$RUNNER_TEMP/release-assets.json"
-          mkdir -p dist
-          gh release download "$RELEASE_TAG" \
-            --repo "$GH_REPO" \
-            --dir dist
+          jq -er '
+            if type == "array" and length > 0 and all(.[]; type == "array") and
+              ([.[][]] | length > 0 and
+                all(.[]; (.id | type == "number" and . > 0 and floor == .) and
+                  (.name | type == "string" and test("^[A-Za-z0-9_][A-Za-z0-9._+-]*$"))) and
+                (map(.id) | unique | length) == length and
+                (map(.name) | unique | length) == length)
+            then .[][] | [(.id | tostring), .name] | @tsv
+            else error("Invalid release asset metadata") end
+          ' "$RUNNER_TEMP/release-assets.json" > "$RUNNER_TEMP/release-asset-downloads.tsv"
+          mkdir dist
+          while IFS=$'\t' read -r asset_id name; do
+            gh api -H 'Accept: application/octet-stream' \
+              "repos/$GH_REPO/releases/assets/$asset_id" > "dist/$name"
+          done < "$RUNNER_TEMP/release-asset-downloads.tsv"
 
       - name: "Check draft assets against build"
         env:

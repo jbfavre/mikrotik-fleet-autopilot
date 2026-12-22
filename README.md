@@ -140,7 +140,7 @@ Makefile build version. Tagged release binaries report the exact Git tag.
 
 ### Release snapshots
 
-Install GoReleaser v2.12.7 and run:
+Install GoReleaser v2.20.5 (the release workflow version) and run:
 
 ```bash
 goreleaser check
@@ -192,16 +192,24 @@ The key fingerprint is a trust decision; a key downloaded alongside the release
 is not sufficient. The manifest signature authenticates the checksums, not the
 build process.
 
-The downloadable provenance file (`release-${TAG}.intoto.jsonl`) contains signed provenance for all
-release artifacts. With a recent GitHub CLI, verify each
-downloaded binary against an independently approved signer digest and the
-expected source tag **and** commit:
+The downloadable provenance file (`release-${TAG}.provenance.intoto.jsonl`)
+contains signed provenance for the exact build assets; the separate
+`release-${TAG}.vsa.intoto.jsonl` file contains the verification-summary
+bundle. Do not verify the bundle files themselves as build subjects. With a
+recent GitHub CLI, verify each downloaded build asset against an independently
+approved signer digest and the expected source tag **and** commit:
 
 ```bash
 TAG=v1.2.3
 SOURCE_COMMIT=FULL_EXPECTED_TAG_COMMIT_SHA
 APPROVED_SIGNER_DIGEST=FULL_APPROVED_WORKFLOW_COMMIT_SHA
-for binary in mikrotik-fleet-autopilot_*; do
+for binary in \
+  mikrotik-fleet-autopilot_${TAG#v}_linux_amd64 \
+  mikrotik-fleet-autopilot_${TAG#v}_linux_arm64 \
+  mikrotik-fleet-autopilot_${TAG#v}_darwin_amd64 \
+  mikrotik-fleet-autopilot_${TAG#v}_darwin_arm64 \
+  mikrotik-fleet-autopilot_${TAG#v}_windows_amd64.exe \
+  mikrotik-fleet-autopilot_${TAG#v}_windows_arm64.exe; do
   gh attestation verify "$binary" \
     --repo jbfavre/mikrotik-fleet-autopilot \
     --signer-workflow jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-attest.yml \
@@ -229,15 +237,32 @@ certificate, which may not reflect a later rename.
 ### Release operation
 
 The tag-triggered workflow builds, signs the checksum manifest and creates a
-draft release with GoReleaser on a GitHub-hosted runner. The build job has
-access to the signing key and release publishing credentials, but not
-attestation permissions. It transfers GoReleaser's complete `dist/` directory
-to a separate reusable workflow, which attests the binaries and uploads the
-provenance bundle to the draft. GoReleaser supplies the six named binaries,
-checksum, signature and changelog. Prerelease tags produce prerelease drafts.
-The repository must configure `GPG_PRIVATE_KEY` and
+draft release with GoReleaser on a GitHub-hosted runner. The build job derives
+a deterministic SHA-256 manifest for the six named binaries, `checksums.txt`,
+and `checksums.txt.sig`; that manifest is passed only to the reusable
+attestation and verification jobs. Both reusable jobs keep downloading the
+draft, then compare the complete downloaded asset set and file contents with
+the build manifest before they attest or verify assets. Missing, duplicate,
+extra, stale bundle or changed files fail closed. Empty or malformed manifests
+also fail; bundle files are not treated as build subjects.
+
+The build job has access to the signing key and release publishing credentials,
+but not attestation permissions. The attestation job has write access to
+contents and attestation/OIDC permissions, but receives no signing key. The
+verification job needs only read access to download the release and run
+`gh attestation verify`; it does not need OIDC, attestation or content-write
+permissions. GoReleaser supplies the six named binaries, checksum and
+signature. Prerelease tags produce prerelease drafts. The repository must
+configure `GPG_PRIVATE_KEY` and
 `GPG_PASSPHRASE` secrets and the uppercase full primary-key fingerprint in the
 `GPG_FINGERPRINT` repository variable.
+
+This binding protects against edits or replacement of draft assets after the
+build, and rejects unexpected or stale attestation bundles at attestation and
+verification time. It does **not** protect against a compromised build job or
+workflow, or against later edits made after verification. Repository rules,
+reviewed tags, signing-key custody and the independently approved signer
+commit remain separate controls.
 
 Before creating release tags, an administrator must verify that tag rules
 restrict creation, update and deletion to trusted release maintainers; that the
@@ -251,12 +276,21 @@ Publication refuses an existing release rather than overwriting assets. A
 failed build, upload or attestation may leave an `INCOMPLETE: <tag>` draft;
 never publish it. The draft is retitled only after provenance is uploaded. If
 attestation fails, retry the failed job using the existing successful build.
-If provenance was uploaded but retitling failed, inspect the draft, remove its
-provenance asset, then retry the attestation job. To restart the build, delete
-the incomplete draft only after confirming it belongs to the failed run, then
-start a new run. Actions artifacts are immutable; rerunning a successful upload
-in the same run can fail on an artifact name collision. Manually review the
-completed draft before publishing it.
+If provenance was uploaded but retitling failed, inspect the draft, remove both
+stale provenance/VSA assets, then retry the attestation job. If exact asset
+matching fails, do not remove the mismatch and retry blindly: inspect the draft
+and build logs, remove the incomplete draft only after confirming it belongs
+to the failed run, then restart the build if necessary. Actions artifacts are
+immutable; rerunning a successful upload in the same run can fail on an artifact
+name collision. Manually review the completed draft before publishing it.
+
+Dependabot automation runs under `pull_request_target` so the metadata and
+merge actions have the permissions that the repository grants. It does not
+checkout or execute PR code and must not receive PR-controlled shell values or
+extra secrets. Only GitHub Actions updates with Dependabot metadata reporting
+`semver-patch` or `semver-minor` are eligible for approval and auto-merge;
+major or unknown update types fail closed. GitHub repository settings still
+control whether auto-merge is available and enforce branch protection.
 
 **SLSA Build Level 3 is not demonstrated.** GitHub's signed attestation and
 certificate provide provenance authenticity subject to GitHub and Sigstore's

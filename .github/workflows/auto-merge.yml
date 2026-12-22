@@ -2,13 +2,19 @@ name: Dependabot auto-merge
 
 on: pull_request
 
-permissions:
-  pull-requests: read
+permissions: {}
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
 
 jobs:
   fetch-metadata:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     if: ${{ github.actor == 'dependabot[bot]' }}
+    permissions:
+      pull-requests: read
     outputs:
       package-ecosystem: ${{ steps.metadata.outputs.package-ecosystem }}
     steps:
@@ -27,12 +33,13 @@ jobs:
 
   auto-merge:
     needs: fetch-metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: ${{ github.actor == 'dependabot[bot]' && needs.fetch-metadata.outputs.package-ecosystem == 'github_actions' }}
     permissions:
       contents: write
       pull-requests: write
 
-    runs-on: ubuntu-latest
-    if: ${{ github.actor == 'dependabot[bot]' && needs.fetch-metadata.outputs.package-ecosystem == 'github_actions' }}
     steps:
       - name: Harden the runner (Block policy enabled)
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
@@ -43,8 +50,9 @@ jobs:
 
       - name: Enable auto-merge for Dependabot PRs
         run: |
-          gh pr review --approve "$PR_URL"
-          gh pr merge --auto --delete-branch --squash "$PR_URL"
+          set -euo pipefail
+          gh pr review --approve "$PR_NUMBER"
+          gh pr merge --auto --delete-branch --squash "$PR_NUMBER"
         env:
-          PR_URL: ${{github.event.pull_request.html_url}}
-          GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

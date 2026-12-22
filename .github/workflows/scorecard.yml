@@ -13,6 +13,13 @@ on:
     - cron: '32 23 * * 3'
   push:
     branches: [ "main" ]
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+    branches: [ "main" ]
 
 # Declare default permissions as read only.
 permissions: read-all
@@ -22,7 +29,7 @@ jobs:
     name: Scorecard analysis
     runs-on: ubuntu-latest
     # `publish_results: true` only works when run from the default branch. conditional can be removed if disabled.
-    if: github.event.repository.default_branch == github.ref_name || github.event_name == 'pull_request'
+    if: (github.event.repository.default_branch == github.ref_name || github.event_name == 'pull_request') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     permissions:
       security-events: write
       id-token: write
@@ -56,7 +63,7 @@ jobs:
         with:
           results_file: results.sarif
           results_format: sarif
-          publish_results: true
+          publish_results: ${{ github.event_name != 'pull_request' }}
 
       - name: "Upload artifact"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -66,6 +73,7 @@ jobs:
           retention-days: 5
 
       - name: "Upload to code-scanning"
+        if: github.event_name != 'pull_request'
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: results.sarif

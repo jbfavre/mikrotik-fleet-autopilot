@@ -21,6 +21,7 @@ import (
 // UpdatesConfig holds all updates configuration options
 type UpdatesConfig struct {
 	UpdatesApply       bool
+	ConnectedTo        string
 	Debug              bool
 	MaxConcurrentHosts int
 	PreferLiveMode     bool
@@ -37,7 +38,7 @@ type UpdatesDependencies struct {
 	SSHConnectionFactory func(context.Context, string) (ssh.RunnerInterface, error)
 	ReconnectDelay       time.Duration
 	DiscoverTopology     func(context.Context, []string, discover.Config, discover.Dependencies) (*discover.Topology, error)
-	BuildUpgradePlan     func(*discover.Topology) (*discover.UpgradePlan, error)
+	BuildUpgradePlan     func(*discover.Topology, string) (*discover.UpgradePlan, error)
 }
 
 var runSingleHostUpdate = updates
@@ -52,8 +53,15 @@ var Command = []*cli.Command{
 				Value: false,
 				Usage: "Update router packages to the latest version available",
 			},
+			&cli.StringFlag{
+				Name:  "connected-to",
+				Usage: "Defer the path from this device identity to its planner root (requires --updates-apply)",
+			},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
+			if cmd.IsSet("connected-to") && !cmd.Bool("updates-apply") {
+				return fmt.Errorf("--connected-to requires --updates-apply")
+			}
 			coreCfg, err := core.GetConfig(ctx)
 			if err != nil {
 				return err
@@ -62,6 +70,7 @@ var Command = []*cli.Command{
 			// Build updates configuration from CLI flags
 			updatesCfg := UpdatesConfig{
 				UpdatesApply:       cmd.Bool("updates-apply"),
+				ConnectedTo:        cmd.String("connected-to"),
 				Debug:              coreCfg.Debug,
 				MaxConcurrentHosts: coreCfg.EffectiveMaxConcurrent,
 				PreferLiveMode:     coreCfg.PreferLiveMode,
@@ -81,10 +90,13 @@ var Command = []*cli.Command{
 
 func runUpdatesAction(ctx context.Context, coreCfg *core.Config, updatesCfg UpdatesConfig, deps UpdatesDependencies, out io.Writer) error {
 	if !updatesCfg.UpdatesApply {
+		if updatesCfg.ConnectedTo != "" {
+			return fmt.Errorf("--connected-to requires --updates-apply")
+		}
 		return runUpdatesForHosts(ctx, coreCfg.Hosts, updatesCfg, deps, out)
 	}
 
-	waves, err := buildUpdateWavesForApply(ctx, coreCfg, deps)
+	waves, err := buildUpdateWavesForApply(ctx, coreCfg, updatesCfg.ConnectedTo, deps)
 	if err != nil {
 		return err
 	}
@@ -108,7 +120,7 @@ func withDefaultUpdatesDependencies(deps UpdatesDependencies) UpdatesDependencie
 	return deps
 }
 
-func buildUpdateWavesForApply(ctx context.Context, cfg *core.Config, deps UpdatesDependencies) ([][]string, error) {
+func buildUpdateWavesForApply(ctx context.Context, cfg *core.Config, connectedTo string, deps UpdatesDependencies) ([][]string, error) {
 	deps = withDefaultUpdatesDependencies(deps)
 
 	topo, err := deps.DiscoverTopology(ctx, cfg.Hosts, discover.Config{
@@ -122,7 +134,7 @@ func buildUpdateWavesForApply(ctx context.Context, cfg *core.Config, deps Update
 		return nil, fmt.Errorf("failed to build topology for update planning: %w", err)
 	}
 
-	plan, err := deps.BuildUpgradePlan(topo)
+	plan, err := deps.BuildUpgradePlan(topo, connectedTo)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build update execution plan: %w", err)
 	}

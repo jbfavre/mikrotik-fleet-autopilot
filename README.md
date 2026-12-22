@@ -52,7 +52,7 @@ MNDP handling is identity-centric and multi-homed aware:
 - LLDP edge metadata remains independent from MNDP node metadata
 
 **Options:**
-- `--connected-to <device-identity>` - Add a synthetic `mfa` node to the topology graph and show it as connected to the specified topology node identity. This can be a discovered LLDP device identity or a configured source host already present in the graph.
+- `--connected-to <device-identity>` - Add a synthetic `mfa` node connected to the specified discovered LLDP identity or configured source host, and defer its admin path in the upgrade preview.
 
 **Examples:**
 ```bash
@@ -98,12 +98,16 @@ mikrotik-fleet-autopilot updates [options]
 
 **Options:**
 - `--updates-apply` - Automatically download and install available updates (default: false, check only)
+- `--connected-to <device-identity>` - Manually specify the device where the admin computer is attached; requires `--updates-apply`.
 
 Behavior notes:
 - check-only mode (`updates` without `--updates-apply`) keeps host processing order as provided by `--host` or host resolution.
-- apply mode (`--updates-apply`) builds a discovery topology and computes upgrade waves to preserve graph connectivity while routers reboot.
+- apply mode (`--updates-apply`) builds a discovery topology and computes leaf-first upgrade waves.
+- with `--connected-to`, off-path devices are scheduled first, followed by each upgradeable device on the spanning-tree path from the specified attachment toward its component's root in a separate wave. Other components participate in the off-path phase. Non-upgradeable nodes are traversed but not upgraded, and unknown identities cause a planning error. Without this option, waves are unchanged.
+- the planner root is the first source host in each connected component, not necessarily the displayed graph root or a verified internet gateway. The synthetic `mfa` node is only shown in the topology graph, never upgraded or used as an SSH target.
 - waves are executed sequentially, while hosts inside a wave still use `--max-concurrent-hosts` parallelism.
 - if topology discovery or plan construction fails in apply mode, the command fails (no fallback to unordered apply).
+- execution and failure handling are unchanged; scheduling does not guarantee successful upgrades or uninterrupted access.
 
 **Examples:**
 ```bash
@@ -112,6 +116,10 @@ mikrotik-fleet-autopilot updates
 
 # Check and apply updates
 mikrotik-fleet-autopilot updates --updates-apply
+
+# Preview and apply the same admin-path schedule
+mikrotik-fleet-autopilot --mndp topology --connected-to router1
+mikrotik-fleet-autopilot --mndp updates --updates-apply --connected-to router1
 
 # Update specific routers
 mikrotik-fleet-autopilot --host router1 updates --updates-apply

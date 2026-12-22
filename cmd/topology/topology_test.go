@@ -269,6 +269,28 @@ func TestOutputTopology_ConnectedToRendersMFAAsRoot(t *testing.T) {
 	}
 }
 
+func TestOutputTopology_AdminPathWaves(t *testing.T) {
+	topo := &topology{
+		OrderedHosts: []string{"root", "distribution", "access", "switch", "leaf"},
+		Results: map[string]*lldp.ParseResult{
+			"root":         {Neighbors: []*lldp.Neighbor{{Identity: "distribution"}}},
+			"distribution": {Neighbors: []*lldp.Neighbor{{Identity: "access"}, {Identity: "switch"}}},
+			"switch":       {Neighbors: []*lldp.Neighbor{{Identity: "leaf"}}},
+		},
+	}
+	var out bytes.Buffer
+	if err := outputTopology(&out, topo, "access"); err != nil {
+		t.Fatal(err)
+	}
+	want := "Wave 1 (parallel): leaf\nWave 2 (parallel): switch\nWave 3 (parallel): access\nWave 4 (parallel): distribution\nWave 5 (final): root\n"
+	if !strings.Contains(out.String(), want) {
+		t.Fatalf("output missing expected plan:\n%s", out.String())
+	}
+	if err := outputTopology(io.Discard, &topology{}, "missing"); err == nil || !strings.Contains(err.Error(), "connected-to target") {
+		t.Fatalf("empty topology unknown target error = %v", err)
+	}
+}
+
 func TestOutputTopology_RendersViaLineForSingleLink(t *testing.T) {
 	topo := &topology{
 		OrderedHosts: []string{"router1", "router2"},

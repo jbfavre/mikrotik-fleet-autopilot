@@ -1,6 +1,8 @@
 package discover
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 
 	"jb.favre/mikrotik-fleet-autopilot/common/lldp"
@@ -12,7 +14,7 @@ func buildPlanForTest(t *testing.T, results map[string]*lldp.ParseResult, ordere
 		OrderedHosts: orderedHosts,
 		Results:      results,
 		Errors:       map[string]error{},
-	})
+	}, "")
 	if err != nil {
 		t.Fatalf("BuildUpgradePlan() unexpected error = %v", err)
 	}
@@ -132,8 +134,153 @@ func TestBuildUpgradePlan_EmptyUpgradeable(t *testing.T) {
 }
 
 func TestBuildUpgradePlan_NilTopology(t *testing.T) {
-	_, err := BuildUpgradePlan(nil)
+	_, err := BuildUpgradePlan(nil, "")
 	if err == nil {
 		t.Fatal("expected error for nil topology")
+	}
+}
+
+func TestBuildUpgradePlan_AdminPath(t *testing.T) {
+	tests := []struct {
+		name        string
+		hosts       []string
+		results     map[string]*lldp.ParseResult
+		connectedTo string
+		waves       [][]string
+		excluded    []string
+	}{
+		{
+			name:  "branching and disconnected component",
+			hosts: []string{"root", "distribution", "access", "switch", "leaf", "other", "other-leaf"},
+			results: map[string]*lldp.ParseResult{
+				"root":         {Neighbors: []*lldp.Neighbor{{Identity: "distribution"}}},
+				"distribution": {Neighbors: []*lldp.Neighbor{{Identity: "access"}, {Identity: "switch"}}},
+				"switch":       {Neighbors: []*lldp.Neighbor{{Identity: "leaf"}}},
+				"other":        {Neighbors: []*lldp.Neighbor{{Identity: "other-leaf"}}},
+			},
+			connectedTo: "access",
+			waves:       [][]string{{"leaf", "other-leaf"}, {"switch", "other"}, {"access"}, {"distribution"}, {"root"}},
+		},
+		{
+			name:  "default packing",
+			hosts: []string{"root", "access", "b", "c"},
+			results: map[string]*lldp.ParseResult{
+				"root":   {Neighbors: []*lldp.Neighbor{{Identity: "access"}, {Identity: "b"}, {Identity: "c"}}},
+				"access": {Neighbors: []*lldp.Neighbor{{Identity: "b"}}},
+			},
+			waves: [][]string{{"access", "c"}, {"b"}, {"root"}},
+		},
+		{
+			name:  "recomputed packing",
+			hosts: []string{"root", "access", "b", "c"},
+			results: map[string]*lldp.ParseResult{
+				"root":   {Neighbors: []*lldp.Neighbor{{Identity: "access"}, {Identity: "b"}, {Identity: "c"}}},
+				"access": {Neighbors: []*lldp.Neighbor{{Identity: "b"}}},
+			},
+			connectedTo: "access",
+			waves:       [][]string{{"b", "c"}, {"access"}, {"root"}},
+		},
+		{
+			name:        "connected to root",
+			hosts:       []string{"root", "child"},
+			results:     map[string]*lldp.ParseResult{"root": {Neighbors: []*lldp.Neighbor{{Identity: "child"}}}},
+			connectedTo: "root",
+			waves:       [][]string{{"child"}, {"root"}},
+		},
+		{
+			name:  "off-path dependency through excluded transit",
+			hosts: []string{"root", "branch", "leaf"},
+			results: map[string]*lldp.ParseResult{
+				"root":   {Neighbors: []*lldp.Neighbor{{Identity: "branch"}}},
+				"branch": {Neighbors: []*lldp.Neighbor{{Identity: "transit"}}},
+				"leaf":   {Neighbors: []*lldp.Neighbor{{Identity: "transit"}}},
+			},
+			connectedTo: "root",
+			waves:       [][]string{{"leaf"}, {"branch"}, {"root"}},
+			excluded:    []string{"transit"},
+		},
+		{
+			name:  "all path",
+			hosts: []string{"root", "middle", "access"},
+			results: map[string]*lldp.ParseResult{
+				"root":   {Neighbors: []*lldp.Neighbor{{Identity: "middle"}}},
+				"middle": {Neighbors: []*lldp.Neighbor{{Identity: "access"}}},
+			},
+			connectedTo: "access",
+			waves:       [][]string{{"access"}, {"middle"}, {"root"}},
+		},
+		{
+			name:  "excluded transit and attachment",
+			hosts: []string{"root", "middle", "off", "leaf"},
+			results: map[string]*lldp.ParseResult{
+				"root":   {Neighbors: []*lldp.Neighbor{{Identity: "transit"}}},
+				"middle": {Neighbors: []*lldp.Neighbor{{Identity: "transit"}, {Identity: "attachment"}}},
+				"off":    {Neighbors: []*lldp.Neighbor{{Identity: "transit"}, {Identity: "leaf"}}},
+			},
+			connectedTo: "attachment",
+			waves:       [][]string{{"leaf"}, {"off"}, {"middle"}, {"root"}},
+			excluded:    []string{"attachment", "transit"},
+		},
+		{
+			name:  "cross link follows spanning tree",
+			hosts: []string{"root", "distribution", "access"},
+			results: map[string]*lldp.ParseResult{
+				"root":         {Neighbors: []*lldp.Neighbor{{Identity: "distribution"}, {Identity: "access"}}},
+				"distribution": {Neighbors: []*lldp.Neighbor{{Identity: "access"}}},
+			},
+			connectedTo: "access",
+			waves:       [][]string{{"distribution"}, {"access"}, {"root"}},
+		},
+		{
+			name:  "cross link uses deterministic tree parent",
+			hosts: []string{"root", "a", "b", "access"},
+			results: map[string]*lldp.ParseResult{
+				"root": {Neighbors: []*lldp.Neighbor{{Identity: "a"}, {Identity: "b"}}},
+				"a":    {Neighbors: []*lldp.Neighbor{{Identity: "access"}}},
+				"b":    {Neighbors: []*lldp.Neighbor{{Identity: "access"}}},
+			},
+			connectedTo: "access",
+			waves:       [][]string{{"b"}, {"access"}, {"a"}, {"root"}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			plan, err := BuildUpgradePlan(&Topology{OrderedHosts: tt.hosts, Results: tt.results}, tt.connectedTo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var waves [][]string
+			seen := make(map[string]bool)
+			for i, wave := range plan.Waves {
+				if wave.Index != i+1 {
+					t.Fatalf("wave index = %d, want %d", wave.Index, i+1)
+				}
+				for _, device := range wave.Devices {
+					if seen[device] {
+						t.Fatalf("device %q scheduled more than once", device)
+					}
+					seen[device] = true
+				}
+				waves = append(waves, wave.Devices)
+			}
+			if !reflect.DeepEqual(waves, tt.waves) {
+				t.Fatalf("waves = %v, want %v", waves, tt.waves)
+			}
+			if len(seen) != len(tt.hosts) {
+				t.Fatalf("scheduled %v, want exactly %v", seen, tt.hosts)
+			}
+			if len(plan.Excluded) != len(tt.excluded) || (len(tt.excluded) > 0 && !reflect.DeepEqual(plan.Excluded, tt.excluded)) {
+				t.Fatalf("excluded = %v, want %v", plan.Excluded, tt.excluded)
+			}
+		})
+	}
+}
+
+func TestBuildUpgradePlan_UnknownConnectedTo(t *testing.T) {
+	for _, topo := range []*Topology{{}, {OrderedHosts: []string{"root"}}} {
+		_, err := BuildUpgradePlan(topo, "missing")
+		if err == nil || !strings.Contains(err.Error(), `connected-to target "missing"`) {
+			t.Fatalf("error = %v, want unknown connected-to target", err)
+		}
 	}
 }

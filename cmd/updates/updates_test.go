@@ -13,9 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/urfave/cli/v3"
 	"jb.favre/mikrotik-fleet-autopilot/common/core"
 	"jb.favre/mikrotik-fleet-autopilot/common/discover"
 	"jb.favre/mikrotik-fleet-autopilot/common/display"
+	"jb.favre/mikrotik-fleet-autopilot/common/lldp"
 	"jb.favre/mikrotik-fleet-autopilot/common/ssh"
 	"jb.favre/mikrotik-fleet-autopilot/common/sshmocks_test"
 )
@@ -1559,6 +1561,7 @@ func TestBuildUpdateWavesForApply_UsesDiscoverPlanner(t *testing.T) {
 
 	var gotHosts []string
 	var gotDiscoverCfg discover.Config
+	var gotConnectedTo string
 
 	deps := UpdatesDependencies{
 		DiscoverTopology: func(_ context.Context, hosts []string, discoverCfg discover.Config, _ discover.Dependencies) (*discover.Topology, error) {
@@ -1566,7 +1569,8 @@ func TestBuildUpdateWavesForApply_UsesDiscoverPlanner(t *testing.T) {
 			gotDiscoverCfg = discoverCfg
 			return &discover.Topology{OrderedHosts: hosts}, nil
 		},
-		BuildUpgradePlan: func(_ *discover.Topology, _ string) (*discover.UpgradePlan, error) {
+		BuildUpgradePlan: func(_ *discover.Topology, connectedTo string) (*discover.UpgradePlan, error) {
+			gotConnectedTo = connectedTo
 			return &discover.UpgradePlan{
 				Waves: []discover.UpgradeWave{
 					{Index: 1, Devices: []string{"router2"}},
@@ -1576,7 +1580,7 @@ func TestBuildUpdateWavesForApply_UsesDiscoverPlanner(t *testing.T) {
 		},
 	}
 
-	waves, err := buildUpdateWavesForApply(context.Background(), cfg, "", deps)
+	waves, err := buildUpdateWavesForApply(context.Background(), cfg, "router2", deps)
 	if err != nil {
 		t.Fatalf("buildUpdateWavesForApply() unexpected error = %v", err)
 	}
@@ -1584,10 +1588,12 @@ func TestBuildUpdateWavesForApply_UsesDiscoverPlanner(t *testing.T) {
 	if !slices.Equal(gotHosts, cfg.Hosts) {
 		t.Fatalf("discover hosts = %v, want %v", gotHosts, cfg.Hosts)
 	}
+	if gotConnectedTo != "router2" {
+		t.Fatalf("connected-to = %q, want router2", gotConnectedTo)
+	}
 	if gotDiscoverCfg.UseMNDP != cfg.UseMNDP || gotDiscoverCfg.Interface != cfg.Interface || gotDiscoverCfg.MNDPTimeout != cfg.MNDPTimeout {
 		t.Fatalf("discover cfg mismatch: got %+v want UseMNDP=%v Interface=%q MNDPTimeout=%v", gotDiscoverCfg, cfg.UseMNDP, cfg.Interface, cfg.MNDPTimeout)
 	}
-
 	if len(waves) != 2 {
 		t.Fatalf("expected 2 waves, got %d", len(waves))
 	}
@@ -1596,6 +1602,56 @@ func TestBuildUpdateWavesForApply_UsesDiscoverPlanner(t *testing.T) {
 	}
 	if !slices.Equal(waves[1], []string{"router1"}) {
 		t.Fatalf("wave[1] = %v, want [router1]", waves[1])
+	}
+}
+
+func TestRunUpdatesAction_AdminPath(t *testing.T) {
+	topo := &discover.Topology{
+		OrderedHosts: []string{"root", "distribution", "access", "switch", "leaf"},
+		Results: map[string]*lldp.ParseResult{
+			"root":         {Neighbors: []*lldp.Neighbor{{Identity: "distribution"}}},
+			"distribution": {Neighbors: []*lldp.Neighbor{{Identity: "access"}, {Identity: "switch"}}},
+			"switch":       {Neighbors: []*lldp.Neighbor{{Identity: "leaf"}}},
+		},
+	}
+	deps := UpdatesDependencies{
+		DiscoverTopology: func(context.Context, []string, discover.Config, discover.Dependencies) (*discover.Topology, error) {
+			return topo, nil
+		},
+	}
+	originalUpdater := runSingleHostUpdate
+	t.Cleanup(func() { runSingleHostUpdate = originalUpdater })
+	var executed []string
+	runSingleHostUpdate = func(_ context.Context, host string, _ UpdatesConfig, _ UpdatesDependencies, _ display.StepCallback) (*UpdateStatus, *UpdateStatus, error) {
+		executed = append(executed, host)
+		return &UpdateStatus{Installed: "7.14.1", Available: "7.14.1"}, nil, nil
+	}
+
+	cfg := UpdatesConfig{UpdatesApply: true, ConnectedTo: "access", MaxConcurrentHosts: 1}
+	var out bytes.Buffer
+	if err := runUpdatesAction(context.Background(), &core.Config{Hosts: topo.OrderedHosts}, cfg, deps, &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"leaf", "switch", "access", "distribution", "root"}; !slices.Equal(executed, want) {
+		t.Fatalf("executed = %v, want %v", executed, want)
+	}
+	executed = nil
+	cfg.ConnectedTo = "missing"
+	if err := runUpdatesAction(context.Background(), &core.Config{Hosts: topo.OrderedHosts}, cfg, deps, &out); err == nil || !strings.Contains(err.Error(), "connected-to target") {
+		t.Fatalf("unknown target error = %v", err)
+	}
+	if len(executed) != 0 {
+		t.Fatalf("executed despite planning error: %v", executed)
+	}
+}
+
+func TestUpdatesCommand_ConnectedToRequiresApply(t *testing.T) {
+	for _, args := range [][]string{{"updates", "--connected-to", "router"}, {"updates", "--connected-to="}} {
+		cmd := &cli.Command{Name: Command[0].Name, Flags: Command[0].Flags, Action: Command[0].Action}
+		err := cmd.Run(context.Background(), args)
+		if err == nil || !strings.Contains(err.Error(), "--connected-to requires --updates-apply") {
+			t.Fatalf("args %v: error = %v", args, err)
+		}
 	}
 }
 

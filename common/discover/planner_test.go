@@ -188,6 +188,18 @@ func TestBuildUpgradePlan_AdminPath(t *testing.T) {
 			waves:       [][]string{{"child"}, {"root"}},
 		},
 		{
+			name:  "off-path dependency through excluded transit",
+			hosts: []string{"root", "branch", "leaf"},
+			results: map[string]*lldp.ParseResult{
+				"root":   {Neighbors: []*lldp.Neighbor{{Identity: "branch"}}},
+				"branch": {Neighbors: []*lldp.Neighbor{{Identity: "transit"}}},
+				"leaf":   {Neighbors: []*lldp.Neighbor{{Identity: "transit"}}},
+			},
+			connectedTo: "root",
+			waves:       [][]string{{"leaf"}, {"branch"}, {"root"}},
+			excluded:    []string{"transit"},
+		},
+		{
 			name:  "all path",
 			hosts: []string{"root", "middle", "access"},
 			results: map[string]*lldp.ParseResult{
@@ -218,6 +230,17 @@ func TestBuildUpgradePlan_AdminPath(t *testing.T) {
 			},
 			connectedTo: "access",
 			waves:       [][]string{{"distribution"}, {"access"}, {"root"}},
+		},
+		{
+			name:  "cross link uses deterministic tree parent",
+			hosts: []string{"root", "a", "b", "access"},
+			results: map[string]*lldp.ParseResult{
+				"root": {Neighbors: []*lldp.Neighbor{{Identity: "a"}, {Identity: "b"}}},
+				"a":    {Neighbors: []*lldp.Neighbor{{Identity: "access"}}},
+				"b":    {Neighbors: []*lldp.Neighbor{{Identity: "access"}}},
+			},
+			connectedTo: "access",
+			waves:       [][]string{{"b"}, {"access"}, {"a"}, {"root"}},
 		},
 	}
 	for _, tt := range tests {

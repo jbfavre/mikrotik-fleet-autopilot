@@ -6,6 +6,12 @@ on:
       release-tag:
         required: true
         type: string
+      release-commit:
+        required: true
+        type: string
+      asset-manifest:
+        required: true
+        type: string
 
 permissions: {}
 
@@ -33,16 +39,48 @@ jobs:
             tuf-repo-cdn.sigstore.dev:443
             uploads.github.com:443
 
+      - name: "Validate release inputs"
+        env:
+          RELEASE_TAG: ${{ inputs.release-tag }}
+          RELEASE_COMMIT: ${{ inputs.release-commit }}
+          ASSET_MANIFEST: ${{ inputs.asset-manifest }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]
+          [[ "$GITHUB_REF" == "refs/tags/$RELEASE_TAG" ]]
+          [[ "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ && "$RELEASE_COMMIT" == "$GITHUB_SHA" ]]
+          [[ -n "$ASSET_MANIFEST" ]]
+
+      - name: "Checkout release source"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release-commit }}
+          persist-credentials: false
+
       - name: "Download draft release artifacts"
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
+          set -euo pipefail
+          release_id="$(gh api --paginate --slurp "repos/$GH_REPO/releases" |
+            jq -er --arg tag "$RELEASE_TAG" '[.[][] | select(.tag_name == $tag)] |
+              if length == 1 and .[0].draft == true and (.[0].id | type == "number")
+              then .[0].id else error("Expected exactly one draft release") end')"
+          gh api --paginate --slurp "repos/$GH_REPO/releases/$release_id/assets" > "$RUNNER_TEMP/release-assets.json"
           mkdir -p dist
           gh release download "$RELEASE_TAG" \
             --repo "$GH_REPO" \
             --dir dist
+
+      - name: "Check draft assets against build"
+        env:
+          RELEASE_TAG: ${{ inputs.release-tag }}
+          ASSET_MANIFEST: ${{ inputs.asset-manifest }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release-assets.py check "$RELEASE_TAG" "$ASSET_MANIFEST" dist "$RUNNER_TEMP/release-assets.json" attest
 
       - name: "Generate & attest provenance file"
         id: attest-provenance
@@ -72,7 +110,8 @@ jobs:
           RELEASE_TAG: ${{ inputs.release-tag }}
           VSA: ${{ steps.vsa.outputs.vsa }}
         run: |
-          jq '.predicate' ${VSA} > "release-${RELEASE_TAG}.vsa.predicate.json"
+          set -euo pipefail
+          jq -e '.predicate | select(type == "object")' "$VSA" > "release-${RELEASE_TAG}.vsa.predicate.json"
 
       - name: "Attest VSA predicate"
         id: attest-vsa
@@ -90,7 +129,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
-          cp -- "$PROVENANCE_PATH" release-"$RELEASE_TAG".provenance.intoto.jsonl
-          cp -- "$VSA_PATH" release-"$RELEASE_TAG".vsa.intoto.jsonl
-          gh release upload "$RELEASE_TAG" release-"$RELEASE_TAG".provenance.intoto.jsonl
-          gh release upload "$RELEASE_TAG" release-"$RELEASE_TAG".vsa.intoto.jsonl
+          set -euo pipefail
+          cp -- "$PROVENANCE_PATH" "release-$RELEASE_TAG.provenance.intoto.jsonl"
+          cp -- "$VSA_PATH" "release-$RELEASE_TAG.vsa.intoto.jsonl"
+          gh release upload "$RELEASE_TAG" "release-$RELEASE_TAG.provenance.intoto.jsonl"
+          gh release upload "$RELEASE_TAG" "release-$RELEASE_TAG.vsa.intoto.jsonl"

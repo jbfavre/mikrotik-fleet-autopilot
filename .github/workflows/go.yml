@@ -18,7 +18,7 @@ jobs:
   build:
     name: "Build" # Required by Branch Ruleset. Update Ruleset whenever you rename it
     runs-on: ubuntu-latest
-    if: github.event.pull_request.draft == false
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     steps:
 
     - name: "Harden the runner (Block policy enabled)"
@@ -90,6 +90,12 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+
+      - name: "Test workflow scripts"
+        run: |
+          python3 .github/scripts/test_release_assets.py
+          python3 .github/scripts/test_release_workflows.py
+          python3 .github/scripts/test_dependabot_eligibility.py
 
       - name: "Check format: fmt"
         run: test -z "$(gofmt -l .)"

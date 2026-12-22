@@ -7,6 +7,8 @@
 
 Automate. Control. Scale. Your MikroTik fleet on autopilot.
 
+For workflow behavior and security boundaries, see [WORKFLOWS.md](WORKFLOWS.md).
+
 ## Usage
 
 ```bash
@@ -215,7 +217,8 @@ for binary in \
     --signer-workflow jbfavre/mikrotik-fleet-autopilot/.github/workflows/release-attest.yml \
     --signer-digest "$APPROVED_SIGNER_DIGEST" \
     --source-ref "refs/tags/${TAG}" --source-digest "$SOURCE_COMMIT" \
-    --deny-self-hosted-runners --bundle release-${TAG}.intoto.jsonl || exit 1
+    --deny-self-hosted-runners \
+    --bundle "release-${TAG}.provenance.intoto.jsonl" || exit 1
 done
 ```
 
@@ -249,9 +252,10 @@ also fail; bundle files are not treated as build subjects.
 The build job has access to the signing key and release publishing credentials,
 but not attestation permissions. The attestation job has write access to
 contents and attestation/OIDC permissions, but receives no signing key. The
-verification job needs only read access to download the release and run
-`gh attestation verify`; it does not need OIDC, attestation or content-write
-permissions. GoReleaser supplies the six named binaries, checksum and
+verification job has only `contents: read`; `gh attestation verify --bundle`
+uses the downloaded local bundle without fetching attestations. It does not
+need OIDC, attestation or content-write permissions. GoReleaser supplies the
+six named binaries, checksum and
 signature. Prerelease tags produce prerelease drafts. The repository must
 configure `GPG_PRIVATE_KEY` and
 `GPG_PASSPHRASE` secrets and the uppercase full primary-key fingerprint in the
@@ -273,16 +277,23 @@ controls are not established by this workflow and must be audited in repository
 settings. A local reusable-workflow reference follows the caller's commit.
 
 Publication refuses an existing release rather than overwriting assets. A
-failed build, upload or attestation may leave an `INCOMPLETE: <tag>` draft;
-never publish it. The draft is retitled only after provenance is uploaded. If
-attestation fails, retry the failed job using the existing successful build.
-If provenance was uploaded but retitling failed, inspect the draft, remove both
-stale provenance/VSA assets, then retry the attestation job. If exact asset
-matching fails, do not remove the mismatch and retry blindly: inspect the draft
-and build logs, remove the incomplete draft only after confirming it belongs
-to the failed run, then restart the build if necessary. Actions artifacts are
-immutable; rerunning a successful upload in the same run can fail on an artifact
-name collision. Manually review the completed draft before publishing it.
+failed build or asset check may leave a draft with no completed verification.
+Do not publish it; inspect the workflow run and the draft before deciding
+whether a retry or restart is appropriate.
+
+If exact asset matching fails, inspect the draft and build logs. Remove
+unexpected files; restore missing or modified required build assets only from
+the exact original bytes. The build manifest contains digests, not asset
+bytes, and deleting a mismatched required asset alone will not pass the check.
+If those bytes cannot be restored, confirm that the draft belongs to this run,
+delete it, and restart the build. Otherwise rerun the failed reusable job with
+the successful build and manifest.
+
+If a bundle upload partially succeeds, first confirm draft ownership and remove
+any existing `release-${TAG}.provenance.intoto.jsonl` or
+`release-${TAG}.vsa.intoto.jsonl` bundle before rerunning attestation; its
+asset check rejects stale bundles. Do not delete or overwrite a release
+created by another run. Manually review the completed draft before publishing.
 
 Dependabot automation runs under `pull_request_target` so the metadata and
 merge actions have the permissions that the repository grants. It does not

@@ -1,22 +1,23 @@
 name: Dependabot auto-merge
 
-on: pull_request
+on:
+  pull_request_target:
+    types:
+      - opened
+      - synchronize
+      - reopened
 
 permissions: {}
-
-concurrency:
-  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
 
 jobs:
   fetch-metadata:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    if: ${{ github.actor == 'dependabot[bot]' }}
+    if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
     permissions:
       pull-requests: read
     outputs:
       package-ecosystem: ${{ steps.metadata.outputs.package-ecosystem }}
+      update-type: ${{ steps.metadata.outputs.update-type }}
     steps:
       - name: Harden the runner (Block policy enabled)
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
@@ -33,13 +34,16 @@ jobs:
 
   auto-merge:
     needs: fetch-metadata
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    if: ${{ github.actor == 'dependabot[bot]' && needs.fetch-metadata.outputs.package-ecosystem == 'github_actions' }}
     permissions:
       contents: write
       pull-requests: write
 
+    runs-on: ubuntu-latest
+    if: >-
+      ${{ github.event.pull_request.user.login == 'dependabot[bot]' &&
+      needs.fetch-metadata.outputs.package-ecosystem == 'github_actions' &&
+      (needs.fetch-metadata.outputs.update-type == 'version-update:semver-patch' ||
+      needs.fetch-metadata.outputs.update-type == 'version-update:semver-minor') }}
     steps:
       - name: Harden the runner (Block policy enabled)
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1

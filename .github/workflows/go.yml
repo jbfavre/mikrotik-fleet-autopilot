@@ -93,9 +93,9 @@ jobs:
 
       - name: "Test workflow scripts"
         run: |
-          python3 .github/scripts/test_release_assets.py
-          python3 .github/scripts/test_release_workflows.py
-          python3 .github/scripts/test_dependabot_eligibility.py
+          bash .github/scripts/test_release_assets.sh
+          bash .github/scripts/test_release_workflows.sh
+          bash .github/scripts/test_dependabot_eligibility.sh
 
       - name: "Check format: fmt"
         run: test -z "$(gofmt -l .)"

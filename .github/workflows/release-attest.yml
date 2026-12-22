@@ -80,7 +80,7 @@ jobs:
           ASSET_MANIFEST: ${{ inputs.asset-manifest }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/release-assets.py check "$RELEASE_TAG" "$ASSET_MANIFEST" dist "$RUNNER_TEMP/release-assets.json" attest
+          printf '%s\n' "$ASSET_MANIFEST" | bash .github/scripts/release-assets.sh check "$RELEASE_TAG" dist "$RUNNER_TEMP/release-assets.json" attest
 
       - name: "Generate & attest provenance file"
         id: attest-provenance

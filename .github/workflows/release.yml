@@ -127,8 +127,13 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          manifest="$(python3 .github/scripts/release-assets.py create "$RELEASE_TAG" dist/artifacts.json)"
-          echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
+          manifest="$(bash .github/scripts/release-assets.sh create "$RELEASE_TAG" dist/artifacts.json)"
+          delimiter="release_manifest_$(date +%s%N)_$$"
+          {
+            printf 'manifest<<%s\n' "$delimiter"
+            printf '%s\n' "$manifest"
+            printf '%s\n' "$delimiter"
+          } >> "$GITHUB_OUTPUT"
 
       - name: "Remove signing key"
         if: always()

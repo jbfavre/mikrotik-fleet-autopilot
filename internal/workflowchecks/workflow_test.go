@@ -85,7 +85,7 @@ esac
 				calls := filepath.Join(dir, "calls")
 				env := []string{
 					"PATH=" + dir + string(os.PathListSeparator) + os.Getenv("PATH"),
-					"GH_REPO=owner/repo", "RELEASE_TAG=v1.2.3", "RUNNER_TEMP=" + dir,
+					"GH_REPO=owner/repo", "RELEASE_TAG=v1.2.3", "RUNNER_TEMP=" + dir, "GITHUB_OUTPUT=" + filepath.Join(dir, "output"),
 					"CALLS=" + calls, "RELEASES=" + tt.releases, "ASSETS=" + tt.assets, "FAIL_ID=" + tt.failID,
 				}
 				err := runWorkflowStepDir(t, workflow.file, workflow.step, dir, env)
@@ -104,6 +104,12 @@ esac
 					if string(data) != want {
 						t.Fatalf("unexpected API calls: %s", data)
 					}
+					if workflow.file == "release-attest.yml" {
+						output, err := os.ReadFile(filepath.Join(dir, "output"))
+						if err != nil || string(output) != "release_id=42\n" {
+							t.Fatalf("selected release output = %q, %v", output, err)
+						}
+					}
 					for name, content := range map[string]string{
 						"checksums.txt": "asset-101", "release-v1.2.3.provenance.intoto.jsonl": "asset-102",
 					} {
@@ -119,6 +125,65 @@ esac
 				}
 			})
 		}
+	}
+}
+
+func TestUploadBundlesToSelectedDraft(t *testing.T) {
+	dir := t.TempDir()
+	mock := `#!/bin/sh
+printf '%s\n' "$*" >> "$CALLS"
+case "$*" in *"$FAIL_NAME"*) [ -z "$FAIL_NAME" ] || exit 1 ;; esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(mock), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	calls := filepath.Join(dir, "calls")
+	env := []string{
+		"PATH=" + dir + string(os.PathListSeparator) + os.Getenv("PATH"),
+		"CALLS=" + calls, "GH_REPO=owner/repo", "RELEASE_TAG=v1.2.3+build",
+		"RELEASE_ID=42", "PROVENANCE_PATH=provenance.jsonl", "VSA_PATH=vsa.jsonl",
+	}
+	if err := runWorkflowStepDir(t, "release-attest.yml", "Upload provenance to release", dir, env); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "api --method POST -H Content-Type: application/octet-stream " +
+		"https://uploads.github.com/repos/owner/repo/releases/42/assets?name=release-v1.2.3%2Bbuild.provenance.intoto.jsonl --input provenance.jsonl\n" +
+		"api --method POST -H Content-Type: application/octet-stream " +
+		"https://uploads.github.com/repos/owner/repo/releases/42/assets?name=release-v1.2.3%2Bbuild.vsa.intoto.jsonl --input vsa.jsonl\n"
+	if string(data) != want {
+		t.Fatalf("unexpected upload calls: %s", data)
+	}
+	if err := os.Remove(calls); err != nil {
+		t.Fatal(err)
+	}
+	if err := runWorkflowStepDir(t, "release-attest.yml", "Upload provenance to release", dir, append(env, "FAIL_NAME=provenance")); err == nil {
+		t.Fatal("upload ignored failure")
+	}
+	data, err = os.ReadFile(calls)
+	if err != nil || strings.Count(string(data), "\n") != 1 {
+		t.Fatalf("continued after upload failure: %q, %v", data, err)
+	}
+	if err := os.Remove(calls); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"", "0", "42/../43"} {
+		if err := runWorkflowStepDir(t, "release-attest.yml", "Upload provenance to release", dir, append(env, "RELEASE_ID="+id)); err == nil {
+			t.Errorf("accepted invalid release ID %q", id)
+		}
+	}
+	if _, err := os.Stat(calls); !os.IsNotExist(err) {
+		t.Fatal("called API with invalid release ID")
+	}
+	workflow, err := os.ReadFile(filepath.Join(repositoryRoot(t), ".github", "workflows", "release-attest.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(workflow), "id: draft") || !strings.Contains(string(workflow), "RELEASE_ID: ${{ steps.draft.outputs.release_id }}") {
+		t.Fatal("upload is not wired to the selected draft output")
 	}
 }
 

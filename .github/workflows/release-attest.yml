@@ -52,6 +52,7 @@ jobs:
           [[ -n "$ASSET_MANIFEST" ]]
 
       - name: "Download draft release artifacts"
+        id: draft
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -60,7 +61,8 @@ jobs:
           set -euo pipefail
           release_id="$(gh api --paginate --slurp "repos/$GH_REPO/releases" |
             jq -er --arg tag "$RELEASE_TAG" '[.[][] | select(.tag_name == $tag)] |
-              if length == 1 and .[0].draft == true and (.[0].id | type == "number")
+              if length == 1 and .[0].draft == true and
+                (.[0].id | type == "number" and . > 0 and floor == .)
               then .[0].id else error("Expected exactly one draft release") end')"
           gh api --paginate --slurp "repos/$GH_REPO/releases/$release_id/assets" > "$RUNNER_TEMP/release-assets.json"
           jq -er '
@@ -78,6 +80,7 @@ jobs:
             gh api -H 'Accept: application/octet-stream' \
               "repos/$GH_REPO/releases/assets/$asset_id" > "dist/$name"
           done < "$RUNNER_TEMP/release-asset-downloads.tsv"
+          echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
 
       - name: "Check draft assets against build"
         env:
@@ -156,9 +159,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release-tag }}
+          RELEASE_ID: ${{ steps.draft.outputs.release_id }}
         run: |
           set -euo pipefail
-          cp -- "$PROVENANCE_PATH" "release-$RELEASE_TAG.provenance.intoto.jsonl"
-          cp -- "$VSA_PATH" "release-$RELEASE_TAG.vsa.intoto.jsonl"
-          gh release upload "$RELEASE_TAG" "release-$RELEASE_TAG.provenance.intoto.jsonl"
-          gh release upload "$RELEASE_TAG" "release-$RELEASE_TAG.vsa.intoto.jsonl"
+          [[ "$RELEASE_ID" =~ ^[1-9][0-9]*$ ]]
+          for kind in provenance vsa; do
+            name="release-$RELEASE_TAG.$kind.intoto.jsonl"
+            encoded_name="$(jq -rn --arg name "$name" '$name | @uri')"
+            if [[ "$kind" == provenance ]]; then
+              path="$PROVENANCE_PATH"
+            else
+              path="$VSA_PATH"
+            fi
+            gh api --method POST -H 'Content-Type: application/octet-stream' \
+              "https://uploads.github.com/repos/$GH_REPO/releases/$RELEASE_ID/assets?name=$encoded_name" \
+              --input "$path" > /dev/null
+          done

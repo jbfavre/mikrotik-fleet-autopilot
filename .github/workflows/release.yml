@@ -13,7 +13,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  source:
+    permissions:
+      contents: write
+      id-token: write
+    uses: slsa-framework/actions/.github/workflows/compute_slsa_source.yml@319b4deaa17afa912337a6f797b78fbe611eaf0a # v0.2.3
+
   build:
+    needs: source
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -127,13 +134,33 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          manifest="$(go run ./cmd/release-assets create "$RELEASE_TAG" dist/artifacts.json)"
-          delimiter="release_manifest_$(date +%s%N)_$$"
-          {
-            printf 'manifest<<%s\n' "$delimiter"
-            printf '%s\n' "$manifest"
-            printf '%s\n' "$delimiter"
-          } >> "$GITHUB_OUTPUT"
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]
+          expected="$(jq -cn --arg version "${RELEASE_TAG#v}" '
+            [("linux","darwin","windows") as $os | ("amd64","arm64") as $arch |
+              "mikrotik-fleet-autopilot_\($version)_\($os)_\($arch)" +
+              (if $os == "windows" then ".exe" else "" end)] +
+              ["checksums.txt","checksums.txt.sig"] | sort')"
+          jq -e --argjson expected "$expected" '
+            type == "array" and
+            ([.[] | select(.internal_type == 2 or .internal_type == 12 or .internal_type == 13)] |
+              length == 8 and
+              (map(.name) | sort) == $expected and
+              all(.[]; (.path | type == "string" and length > 0 and (test("[\t\r\n]") | not)) and
+                (if .name == "checksums.txt" then .type == "Checksum" and .internal_type == 12
+                 elif .name == "checksums.txt.sig" then .type == "Signature" and .internal_type == 13
+                 else .type == "Binary" and .internal_type == 2 end)))
+          ' dist/artifacts.json >/dev/null
+          jq -r '.[] | select(.internal_type == 2 or .internal_type == 12 or .internal_type == 13) | [.name,.path] | @tsv' \
+            dist/artifacts.json > "$RUNNER_TEMP/build-assets.tsv"
+          manifest='{}'
+          while IFS=$'\t' read -r name path; do
+            [[ -f "$path" && ! -L "$path" ]]
+            digest="$(sha256sum -- "$path")"
+            manifest="$(jq -cn --argjson manifest "$manifest" --arg name "$name" --arg digest "${digest%% *}" \
+              '$manifest + {($name): $digest}')"
+          done < "$RUNNER_TEMP/build-assets.tsv"
+          manifest="$(jq -cS . <<< "$manifest")"
+          echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
 
       - name: "Remove signing key"
         if: always()

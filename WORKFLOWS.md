@@ -13,13 +13,21 @@ See [workflows.svg](workflows.svg) for a graphical overview.
 | [go.yml](.github/workflows/go.yml) | Push to `main`; pull requests targeting `main` | Format, vet, test, fuzz, and snapshot-build Go code. |
 | [dependency-review.yml](.github/workflows/dependency-review.yml) | Pull requests targeting `main` | Review dependency manifest changes for vulnerable versions. |
 | [auto-merge.yml](.github/workflows/auto-merge.yml) | Dependabot pull requests | Approve and enable squash auto-merge only for eligible GitHub Actions patch/minor updates. |
-| [release.yml](.github/workflows/release.yml) | Tags matching `v*` | Validate the tag, build and sign GoReleaser assets, create a draft, and call attestation and verification jobs. |
+| [release.yml](.github/workflows/release.yml) | Tags matching `v*` | Generate source metadata, then validate the tag, build and sign assets, and call attestation and verification jobs. |
 | [release-attest.yml](.github/workflows/release-attest.yml) | Reusable workflow call | Match the draft assets to the build manifest, attest build assets, and upload provenance/VSA bundles. |
 | [release-verify.yml](.github/workflows/release-verify.yml) | Reusable workflow call | Match the final draft asset set and independently verify provenance for every expected build asset. |
 | [scorecard.yml](.github/workflows/scorecard.yml) | Schedule, `main` push, branch-protection rule | Run OpenSSF Scorecard and publish analysis results. |
-| [compute_slsa_source.yml](.github/workflows/compute_slsa_source.yml) | Pushes to `main` and tags | Delegate source-level provenance computation to the pinned SLSA reusable workflow. |
+| [compute_slsa_source.yml](.github/workflows/compute_slsa_source.yml) | Pushes to `main` and non-`v*` tags | Delegate source-level provenance computation to the pinned SLSA reusable workflow. |
 
 ## Release asset trust boundary
+
+For a release tag, the release workflow calls the pinned SLSA source generator
+as its first job. The build depends on its successful completion, so a failed
+source job prevents draft creation. The separate source workflow does not also
+run for `v*` tags. This is a generation gate, not independent source-level
+verification; inspect the source job's result and signed metadata as needed.
+The upstream reusable source workflow controls its own runner; the release
+build's egress restrictions do not apply to that job.
 
 The release build job creates the exact six standalone binaries, a
 `checksums.txt` SHA-256 manifest, and `checksums.txt.sig` detached signature.
@@ -60,6 +68,8 @@ The workflow does not demonstrate a SLSA build level.
   `release-attest.yml`/`release-verify.yml` receive a narrow workflow contract.
   The build job receives the GPG private key and release token; it does not
   receive attestation permissions.
+- Its source-generation job needs `contents: write` for git notes and
+  `id-token: write` for signing.
 - The attestation reusable job needs `contents: write` to upload bundles,
   `id-token: write` for OIDC/Sigstore, and `attestations: write`.
 - The verification reusable job has only `contents: read`.

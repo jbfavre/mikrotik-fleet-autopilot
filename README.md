@@ -239,7 +239,12 @@ certificate, which may not reflect a later rename.
 
 ### Release operation
 
-The tag-triggered workflow builds, signs the checksum manifest and creates a
+For `v*` tags, the release workflow first runs the pinned SLSA source generator
+in the same workflow run. The build waits for that job to succeed; the separate
+source workflow still handles `main` and non-release tags. Generation does not
+by itself establish an independently verified source level.
+
+The workflow then builds, signs the checksum manifest and creates a
 draft release with GoReleaser on a GitHub-hosted runner. The build job derives
 a deterministic SHA-256 manifest for the six named binaries, `checksums.txt`,
 and `checksums.txt.sig`; that manifest is passed only to the reusable

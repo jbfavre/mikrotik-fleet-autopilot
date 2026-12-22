@@ -39,11 +39,11 @@
   <rect x="40" y="500" width="260" height="110" class="box"/>
   <text x="170" y="528" text-anchor="middle" class="title">Scorecard + SLSA Source</text>
   <text x="170" y="555" text-anchor="middle" class="text">schedule / push / branch rule</text>
-  <text x="170" y="578" text-anchor="middle" class="small">Separate source-level checks</text>
+  <text x="170" y="578" text-anchor="middle" class="small">Source on main / non-v tags</text>
 
   <rect x="390" y="80" width="300" height="150" class="box sensitive"/>
   <text x="540" y="108" text-anchor="middle" class="title">release.yml: build job</text>
-  <text x="540" y="136" text-anchor="middle" class="text">Tag v* • trusted tag/commit</text>
+  <text x="540" y="136" text-anchor="middle" class="text">Tag v* • source job succeeds first</text>
   <text x="540" y="159" text-anchor="middle" class="small">GPG key + release token</text>
   <text x="540" y="182" text-anchor="middle" class="small">6 binaries + checksums.txt + .sig</text>
   <text x="540" y="205" text-anchor="middle" class="small">Output: exact SHA-256 build manifest</text>

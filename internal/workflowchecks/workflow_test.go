@@ -2,6 +2,8 @@ package workflowchecks
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +21,10 @@ func repositoryRoot(t *testing.T) string {
 }
 
 func runWorkflowStep(t *testing.T, workflow, step string, env []string) error {
+	return runWorkflowStepDir(t, workflow, step, "", env)
+}
+
+func runWorkflowStepDir(t *testing.T, workflow, step, dir string, env []string) error {
 	t.Helper()
 	script, err := workflowStep(filepath.Join(repositoryRoot(t), ".github", "workflows", workflow), step)
 	if err != nil {
@@ -26,9 +32,202 @@ func runWorkflowStep(t *testing.T, workflow, step string, env []string) error {
 	}
 	command := exec.Command("bash", "-eo", "pipefail", "-c", script)
 	command.Env = append(os.Environ(), env...)
+	command.Dir = dir
 	command.Stdout = new(bytes.Buffer)
 	command.Stderr = new(bytes.Buffer)
 	return command.Run()
+}
+
+func TestReleaseAssetSteps(t *testing.T) {
+	const tag = "v1.2.3-rc1"
+	type asset struct {
+		Name  string `json:"name"`
+		State string `json:"state"`
+	}
+	type artifact struct {
+		Name         string `json:"name"`
+		Path         string `json:"path"`
+		Type         string `json:"type"`
+		InternalType int    `json:"internal_type"`
+	}
+
+	tests := []struct {
+		name        string
+		change      func(t *testing.T, dir string, assets *[]asset, manifest *string)
+		buildChange func([]artifact) []artifact
+		mode        string
+		fail        bool
+		buildFail   bool
+	}{
+		{name: "attestation valid", mode: "attest"},
+		{name: "verification valid", mode: "verify"},
+		{name: "missing build asset", buildFail: true, buildChange: func(a []artifact) []artifact { return a[1:] }},
+		{name: "duplicate build asset", buildFail: true, buildChange: func(a []artifact) []artifact { return append(a, a[0]) }},
+		{name: "incorrect build type", buildFail: true, buildChange: func(a []artifact) []artifact {
+			a[0].Type = "Binary"
+			return a
+		}},
+		{name: "empty manifest", mode: "attest", fail: true, change: func(t *testing.T, _ string, _ *[]asset, manifest *string) { *manifest = "" }},
+		{name: "malformed manifest", mode: "verify", fail: true, change: func(t *testing.T, _ string, _ *[]asset, manifest *string) { *manifest = "{}" }},
+		{name: "duplicate manifest key", mode: "attest", fail: true, change: func(t *testing.T, _ string, _ *[]asset, manifest *string) {
+			*manifest = `{"checksums.txt":"` + strings.Repeat("a", 64) + `",` + (*manifest)[1:]
+		}},
+		{name: "invalid digest", mode: "verify", fail: true, change: func(t *testing.T, _ string, _ *[]asset, manifest *string) {
+			var values map[string]string
+			if err := json.Unmarshal([]byte(*manifest), &values); err != nil {
+				t.Fatal(err)
+			}
+			values["checksums.txt"] = "invalid"
+			data, err := json.Marshal(values)
+			if err != nil {
+				t.Fatal(err)
+			}
+			*manifest = string(data)
+		}},
+		{name: "missing remote", mode: "attest", fail: true, change: func(t *testing.T, _ string, assets *[]asset, _ *string) { *assets = (*assets)[1:] }},
+		{name: "duplicate remote", mode: "attest", fail: true, change: func(t *testing.T, _ string, assets *[]asset, _ *string) { *assets = append(*assets, (*assets)[0]) }},
+		{name: "extra remote", mode: "attest", fail: true, change: func(t *testing.T, _ string, assets *[]asset, _ *string) {
+			*assets = append(*assets, asset{"extra", "uploaded"})
+		}},
+		{name: "unuploaded remote", mode: "attest", fail: true, change: func(t *testing.T, _ string, assets *[]asset, _ *string) { (*assets)[0].State = "new" }},
+		{name: "changed bytes", mode: "attest", fail: true, change: func(t *testing.T, dir string, _ *[]asset, _ *string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(dir, "dist", "checksums.txt"), []byte("changed"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "missing file", mode: "attest", fail: true, change: func(t *testing.T, dir string, _ *[]asset, _ *string) {
+			t.Helper()
+			if err := os.Remove(filepath.Join(dir, "dist", "checksums.txt")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "symlinked file", mode: "attest", fail: true, change: func(t *testing.T, dir string, _ *[]asset, _ *string) {
+			path := filepath.Join(dir, "dist", "checksums.txt")
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("checksums.txt.sig", path); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "extra downloaded file", mode: "verify", fail: true, change: func(t *testing.T, dir string, _ *[]asset, _ *string) {
+			if err := os.WriteFile(filepath.Join(dir, "release-assets", "extra"), []byte("extra"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "stale bundle", mode: "attest", fail: true, change: func(t *testing.T, dir string, assets *[]asset, _ *string) {
+			t.Helper()
+			name := "release-" + tag + ".provenance.intoto.jsonl"
+			*assets = append(*assets, asset{name, "uploaded"})
+			if err := os.WriteFile(filepath.Join(dir, "dist", name), []byte("stale"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "missing verification bundle", mode: "verify", fail: true, change: func(t *testing.T, dir string, _ *[]asset, _ *string) {
+			t.Helper()
+			if err := os.Remove(filepath.Join(dir, "release-assets", "release-"+tag+".vsa.intoto.jsonl")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			dist := filepath.Join(dir, "dist")
+			if err := os.Mkdir(dist, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			names := []string{"checksums.txt", "checksums.txt.sig"}
+			for _, osName := range []string{"linux", "darwin", "windows"} {
+				for _, arch := range []string{"amd64", "arm64"} {
+					name := fmt.Sprintf("mikrotik-fleet-autopilot_1.2.3-rc1_%s_%s", osName, arch)
+					if osName == "windows" {
+						name += ".exe"
+					}
+					names = append(names, name)
+				}
+			}
+			artifacts := make([]artifact, 0, len(names))
+			assets := make([]asset, 0, len(names)+2)
+			for _, name := range names {
+				path := filepath.Join(dist, name)
+				if err := os.WriteFile(path, []byte(name), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				kind, internal := "Binary", 2
+				switch name {
+				case "checksums.txt":
+					kind, internal = "Checksum", 12
+				case "checksums.txt.sig":
+					kind, internal = "Signature", 13
+				}
+				artifacts = append(artifacts, artifact{name, path, kind, internal})
+				assets = append(assets, asset{name, "uploaded"})
+			}
+			if tt.buildChange != nil {
+				artifacts = tt.buildChange(artifacts)
+			}
+			data, err := json.Marshal(artifacts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dist, "artifacts.json"), data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			output := filepath.Join(dir, "output")
+			env := []string{"RELEASE_TAG=" + tag, "RUNNER_TEMP=" + dir, "GITHUB_OUTPUT=" + output}
+			err = runWorkflowStepDir(t, "release.yml", "Record build asset manifest", dir, env)
+			if (err != nil) != tt.buildFail {
+				t.Fatalf("build manifest step returned %v, want failure %v", err, tt.buildFail)
+			}
+			if tt.buildFail {
+				return
+			}
+			data, err = os.ReadFile(output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			manifest := strings.TrimSpace(strings.TrimPrefix(string(data), "manifest="))
+			if !json.Valid([]byte(manifest)) {
+				t.Fatalf("manifest is not JSON: %q", manifest)
+			}
+			if err := os.Remove(filepath.Join(dist, "artifacts.json")); err != nil {
+				t.Fatal(err)
+			}
+			workflow := "release-attest.yml"
+			if tt.mode == "verify" {
+				workflow = "release-verify.yml"
+				verifyDir := filepath.Join(dir, "release-assets")
+				if err := os.Rename(dist, verifyDir); err != nil {
+					t.Fatal(err)
+				}
+				for _, suffix := range []string{"provenance", "vsa"} {
+					name := "release-" + tag + "." + suffix + ".intoto.jsonl"
+					if err := os.WriteFile(filepath.Join(verifyDir, name), []byte(suffix), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					assets = append(assets, asset{name, "uploaded"})
+				}
+			}
+			if tt.change != nil {
+				tt.change(t, dir, &assets, &manifest)
+			}
+			data, err = json.Marshal([][]asset{assets})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "release-assets.json"), data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			env = append(env, "ASSET_MANIFEST="+manifest)
+			err = runWorkflowStepDir(t, workflow, "Check draft assets against build", dir, env)
+			if (err != nil) != tt.fail {
+				t.Fatalf("check returned %v, want failure %v", err, tt.fail)
+			}
+		})
+	}
 }
 
 func workflowStep(path, stepName string) (string, error) {

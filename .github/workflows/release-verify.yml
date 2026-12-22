@@ -33,10 +33,7 @@ jobs:
             api.github.com:443
             fulcio.sigstore.dev:443
             github.com:443
-            go.dev:443
-            proxy.golang.org:443
             rekor.sigstore.dev:443
-            sum.golang.org:443
             tuf-repo-cdn.sigstore.dev:443
             uploads.github.com:443
 
@@ -51,18 +48,6 @@ jobs:
           [[ "$GITHUB_REF" == "refs/tags/$RELEASE_TAG" ]]
           [[ "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ && "$RELEASE_COMMIT" == "$GITHUB_SHA" ]]
           [[ -n "$ASSET_MANIFEST" ]]
-
-      - name: "Checkout release source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.release-commit }}
-          persist-credentials: false
-
-      - name: "Setup Go"
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
 
       - name: "Download release artifacts"
         env:
@@ -87,7 +72,32 @@ jobs:
           ASSET_MANIFEST: ${{ inputs.asset-manifest }}
         run: |
           set -euo pipefail
-          printf '%s\n' "$ASSET_MANIFEST" | go run ./cmd/release-assets check "$RELEASE_TAG" release-assets "$RUNNER_TEMP/release-assets.json" verify
+          build_names="$(jq -cn --arg version "${RELEASE_TAG#v}" '
+            [("linux","darwin","windows") as $os | ("amd64","arm64") as $arch |
+              "mikrotik-fleet-autopilot_\($version)_\($os)_\($arch)" +
+              (if $os == "windows" then ".exe" else "" end)] +
+              ["checksums.txt","checksums.txt.sig"] | sort')"
+          jq -e --argjson expected "$build_names" '
+            type == "object" and (keys == $expected) and
+            all(.[]; type == "string" and test("^[0-9a-f]{64}$"))' <<< "$ASSET_MANIFEST" >/dev/null
+          [[ "$ASSET_MANIFEST" == "$(jq -cS . <<< "$ASSET_MANIFEST")" ]]
+          expected="$(jq -cn --argjson names "$build_names" --arg tag "$RELEASE_TAG" '
+            $names + ["release-\($tag).provenance.intoto.jsonl", "release-\($tag).vsa.intoto.jsonl"] | sort')"
+          jq -e --argjson expected "$expected" '
+            type == "array" and length > 0 and all(.[]; type == "array") and
+            all(.[][]; type == "object" and .state == "uploaded" and (.name | type == "string")) and
+            ([.[][] | .name] | sort) == $expected' "$RUNNER_TEMP/release-assets.json" >/dev/null
+          shopt -s nullglob dotglob
+          files=(release-assets/*)
+          names=()
+          for file in "${files[@]}"; do
+            [[ -f "$file" && ! -L "$file" ]]
+            names+=("${file##*/}")
+          done
+          actual="$(jq -cn '$ARGS.positional | sort' --args "${names[@]}")"
+          [[ "$actual" == "$expected" ]]
+          jq -r 'to_entries[] | "\(.value)  \(.key)"' <<< "$ASSET_MANIFEST" > "$RUNNER_TEMP/build-manifest.txt"
+          (cd release-assets && sha256sum --check --strict "$RUNNER_TEMP/build-manifest.txt")
 
       - name: "Verify release artifacts attestation"
         env:

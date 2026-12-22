@@ -44,3 +44,6 @@ snapshot:
 release:
   draft: true
   prerelease: auto
+
+changelog:
+  use: github

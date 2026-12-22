@@ -17,15 +17,16 @@ See [workflows.svg](workflows.svg) for a graphical overview.
 | [release-attest.yml](.github/workflows/release-attest.yml) | Reusable workflow call | Match the draft assets to the build manifest, attest build assets, and upload provenance/VSA bundles. |
 | [release-verify.yml](.github/workflows/release-verify.yml) | Reusable workflow call | Match the final draft asset set and independently verify provenance for every expected build asset. |
 | [scorecard.yml](.github/workflows/scorecard.yml) | Schedule, `main` push, branch-protection rule | Run OpenSSF Scorecard and publish analysis results. |
-| [compute_slsa_source.yml](.github/workflows/compute_slsa_source.yml) | Pushes to `main` and non-`v*` tags | Delegate source-level provenance computation to the pinned SLSA reusable workflow. |
+| [compute_slsa_source.yml](.github/workflows/compute_slsa_source.yml) | Pushes to `main` and non-`v*` tags; reusable workflow call | Delegate source-level provenance computation to the pinned SLSA reusable workflow. |
 
 ## Release asset trust boundary
 
-For a release tag, the release workflow calls the pinned SLSA source generator
-as its first job. The build depends on its successful completion, so a failed
-source job prevents draft creation. The separate source workflow does not also
-run for `v*` tags. This is a generation gate, not independent source-level
-verification; inspect the source job's result and signed metadata as needed.
+For a release tag, the release workflow calls the source workflow as its first
+job; that workflow delegates to the pinned SLSA source generator. The build
+depends on its successful completion, so a failed source job prevents draft
+creation. The source workflow's push trigger does not also run for `v*` tags.
+This is a generation gate, not independent source-level verification; inspect
+the source job's result and signed metadata as needed.
 The upstream reusable source workflow controls its own runner; the release
 build's egress restrictions do not apply to that job.
 

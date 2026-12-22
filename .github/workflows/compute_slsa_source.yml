@@ -1,6 +1,7 @@
 ---
 name: SLSA Source
 on:
+  workflow_call:
   push:
     branches: [ "main" ]
     tags: ['**', '!v*']

@@ -1,3 +1,8 @@
+// Package workflowchecks tests workflow behavior without a production Go package.
+// It extracts and executes selected workflow run blocks with fixtures and mocked
+// external commands, and checks workflow policy. From the repository root, run
+// `go test ./internal/workflowchecks` with Go, Bash, jq, and sha256sum installed.
+// These tests do not replace an end-to-end GitHub Actions run.
 package workflowchecks
 
 import (
@@ -404,6 +409,7 @@ func TestDependabotWorkflowPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	workflow := string(data)
 	for _, required := range []string{
 		"pull_request_target:",
@@ -418,6 +424,7 @@ func TestDependabotWorkflowPolicy(t *testing.T) {
 			t.Errorf("Dependabot workflow missing expected policy: %s", required)
 		}
 	}
+
 	for _, forbidden := range []string{
 		"\n  pull_request:\n",
 		"version-update:semver-major",
@@ -426,6 +433,30 @@ func TestDependabotWorkflowPolicy(t *testing.T) {
 	} {
 		if strings.Contains(workflow, forbidden) {
 			t.Errorf("Dependabot workflow contains forbidden behavior: %s", forbidden)
+		}
+	}
+}
+
+func TestSourceProvenanceReleaseGate(t *testing.T) {
+	for workflow, required := range map[string][]string{
+		"compute_slsa_source.yml": {
+			"  workflow_call:",
+			`    tags: ['**', '!v*']`,
+			"uses: slsa-framework/actions/.github/workflows/compute_slsa_source.yml@",
+		},
+		"release.yml": {
+			"    uses: ./.github/workflows/compute_slsa_source.yml",
+			"  build:\n    needs: source",
+		},
+	} {
+		data, err := os.ReadFile(filepath.Join(repositoryRoot(t), ".github", "workflows", workflow))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, text := range required {
+			if !strings.Contains(string(data), text) {
+				t.Errorf("%s missing %q", workflow, text)
+			}
 		}
 	}
 }

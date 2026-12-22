@@ -127,7 +127,7 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          manifest="$(bash .github/scripts/release-assets.sh create "$RELEASE_TAG" dist/artifacts.json)"
+          manifest="$(go run ./cmd/release-assets create "$RELEASE_TAG" dist/artifacts.json)"
           delimiter="release_manifest_$(date +%s%N)_$$"
           {
             printf 'manifest<<%s\n' "$delimiter"

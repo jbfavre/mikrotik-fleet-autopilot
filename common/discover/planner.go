@@ -37,13 +37,16 @@ type plannerGraph struct {
 }
 
 // BuildUpgradePlan computes wave-ordered update execution for source hosts.
-func BuildUpgradePlan(topo *Topology) (*UpgradePlan, error) {
+func BuildUpgradePlan(topo *Topology, connectedTo string) (*UpgradePlan, error) {
 	if topo == nil {
 		return nil, fmt.Errorf("topology is nil")
 	}
 
 	graph := buildPlannerGraph(topo)
-	return buildUpgradePlan(graph, topo.OrderedHosts), nil
+	if connectedTo != "" && graph.nodes[connectedTo] == nil {
+		return nil, fmt.Errorf("connected-to target %q was not found in the topology; use a configured source host or a discovered device identity", connectedTo)
+	}
+	return buildUpgradePlan(graph, topo.OrderedHosts, connectedTo), nil
 }
 
 func buildPlannerGraph(topo *Topology) *plannerGraph {
@@ -191,7 +194,7 @@ func greedyIndependentSet(candidates []string, graph *plannerGraph, orderedHosts
 	return selected
 }
 
-func buildUpgradePlan(graph *plannerGraph, orderedHosts []string) *UpgradePlan {
+func buildUpgradePlan(graph *plannerGraph, orderedHosts []string, connectedTo string) *UpgradePlan {
 	plan := &UpgradePlan{}
 
 	upgradeable := make(map[string]bool)
@@ -242,11 +245,11 @@ func buildUpgradePlan(graph *plannerGraph, orderedHosts []string) *UpgradePlan {
 		return candidates[0]
 	}
 
-	linkUpgradeableDescendants := func(root string, children map[string][]string, parentOf map[string]string, upgradeableChildCount map[string]int) {
+	linkUpgradeableDescendants := func(root string, children map[string][]string, pending map[string]bool, parentOf map[string]string, upgradeableChildCount map[string]int) {
 		var visit func(string, string)
 		visit = func(name string, nearestUpgradeableAncestor string) {
 			currentUpgradeableAncestor := nearestUpgradeableAncestor
-			if upgradeable[name] {
+			if pending[name] {
 				if nearestUpgradeableAncestor != "" {
 					parentOf[name] = nearestUpgradeableAncestor
 					upgradeableChildCount[nearestUpgradeableAncestor]++
@@ -265,6 +268,9 @@ func buildUpgradePlan(graph *plannerGraph, orderedHosts []string) *UpgradePlan {
 
 	parentOf := make(map[string]string)
 	upgradeableChildCount := make(map[string]int)
+	treeParents := make(map[string]string)
+	treeChildren := make(map[string][]string)
+	componentRoots := make([]string, 0, len(components))
 
 	for i, component := range components {
 		root := selectUpgradeableComponentRoot(component, roots[i])
@@ -273,13 +279,28 @@ func buildUpgradePlan(graph *plannerGraph, orderedHosts []string) *UpgradePlan {
 			inComponent[name] = true
 		}
 
-		_, children := buildSpanningTree(graph, root, inComponent, orderedHosts)
-		linkUpgradeableDescendants(root, children, parentOf, upgradeableChildCount)
+		parents, children := buildSpanningTree(graph, root, inComponent, orderedHosts)
+		for child, parent := range parents {
+			treeParents[child] = parent
+		}
+		for parent, children := range children {
+			treeChildren[parent] = children
+		}
+		componentRoots = append(componentRoots, root)
 	}
 
 	remaining := make(map[string]bool, len(upgradeable))
 	for name := range upgradeable {
 		remaining[name] = true
+	}
+
+	var adminPath []string
+	for name := connectedTo; name != ""; name = treeParents[name] {
+		adminPath = append(adminPath, name)
+		delete(remaining, name)
+	}
+	for _, root := range componentRoots {
+		linkUpgradeableDescendants(root, treeChildren, remaining, parentOf, upgradeableChildCount)
 	}
 
 	waveIndex := 1
@@ -307,6 +328,13 @@ func buildUpgradePlan(graph *plannerGraph, orderedHosts []string) *UpgradePlan {
 			if p, ok := parentOf[name]; ok && upgradeable[p] {
 				upgradeableChildCount[p]--
 			}
+		}
+	}
+
+	for _, name := range adminPath {
+		if upgradeable[name] {
+			plan.Waves = append(plan.Waves, UpgradeWave{Index: waveIndex, Devices: []string{name}})
+			waveIndex++
 		}
 	}
 

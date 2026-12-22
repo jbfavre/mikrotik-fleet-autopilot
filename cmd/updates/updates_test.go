@@ -1566,7 +1566,7 @@ func TestBuildUpdateWavesForApply_UsesDiscoverPlanner(t *testing.T) {
 			gotDiscoverCfg = discoverCfg
 			return &discover.Topology{OrderedHosts: hosts}, nil
 		},
-		BuildUpgradePlan: func(_ *discover.Topology) (*discover.UpgradePlan, error) {
+		BuildUpgradePlan: func(_ *discover.Topology, _ string) (*discover.UpgradePlan, error) {
 			return &discover.UpgradePlan{
 				Waves: []discover.UpgradeWave{
 					{Index: 1, Devices: []string{"router2"}},
@@ -1576,7 +1576,7 @@ func TestBuildUpdateWavesForApply_UsesDiscoverPlanner(t *testing.T) {
 		},
 	}
 
-	waves, err := buildUpdateWavesForApply(context.Background(), cfg, deps)
+	waves, err := buildUpdateWavesForApply(context.Background(), cfg, "", deps)
 	if err != nil {
 		t.Fatalf("buildUpdateWavesForApply() unexpected error = %v", err)
 	}
@@ -1697,7 +1697,7 @@ func TestRunUpdatesAction_CheckOnlySkipsDiscoveryPlanner(t *testing.T) {
 		DiscoverTopology: func(context.Context, []string, discover.Config, discover.Dependencies) (*discover.Topology, error) {
 			return nil, fmt.Errorf("must not be called in check-only mode")
 		},
-		BuildUpgradePlan: func(*discover.Topology) (*discover.UpgradePlan, error) {
+		BuildUpgradePlan: func(*discover.Topology, string) (*discover.UpgradePlan, error) {
 			return nil, fmt.Errorf("must not be called in check-only mode")
 		},
 		SSHConnectionFactory: makeRouterSSHFactory(nil, nil),

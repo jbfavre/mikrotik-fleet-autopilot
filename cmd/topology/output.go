@@ -44,6 +44,10 @@ type topologyGraph struct {
 }
 
 func outputTopology(out io.Writer, topo *topology, connectedTo string) error {
+	plan, err := discover.BuildUpgradePlan(topo, connectedTo)
+	if err != nil {
+		return err
+	}
 	if len(topo.Errors) > 0 {
 		if _, werr := fmt.Fprintf(out, "Discovery Errors:\n"); werr != nil {
 			return werr
@@ -97,11 +101,6 @@ func outputTopology(out io.Writer, topo *topology, connectedTo string) error {
 	}
 	if _, werr := fmt.Fprintf(out, "%s\n\n", strings.Repeat("═", 63)); werr != nil {
 		return werr
-	}
-
-	plan, err := discover.BuildUpgradePlan(topo)
-	if err != nil {
-		return err
 	}
 
 	if err := renderTopologyGraph(out, graph, topo.OrderedHosts, plan); err != nil {

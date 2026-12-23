@@ -148,4 +148,18 @@ jobs:
       release-tag: ${{ github.ref_name }}
       release-commit: ${{ github.sha }}
     permissions:
-      contents: read
+      contents: write
+
+  publish-release:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: "Publish release"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release edit "${RELEASE_TAG}" --repo "${GH_REPO}" --draft=false

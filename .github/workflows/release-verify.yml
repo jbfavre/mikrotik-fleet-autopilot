@@ -9,6 +9,9 @@ on:
       release-commit:
         required: true
         type: string
+      asset-manifest:
+        required: true
+        type: string
 
 permissions: {}
 
@@ -16,9 +19,7 @@ jobs:
   attest:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: read
 
     steps:
       - name: "Harden the runner (Block policy enabled)"
@@ -36,16 +37,78 @@ jobs:
             tuf-repo-cdn.sigstore.dev:443
             uploads.github.com:443
 
+      - name: "Validate release inputs"
+        env:
+          RELEASE_TAG: ${{ inputs.release-tag }}
+          RELEASE_COMMIT: ${{ inputs.release-commit }}
+          ASSET_MANIFEST: ${{ inputs.asset-manifest }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]
+          [[ "$GITHUB_REF" == "refs/tags/$RELEASE_TAG" ]]
+          [[ "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ && "$RELEASE_COMMIT" == "$GITHUB_SHA" ]]
+          [[ -n "$ASSET_MANIFEST" ]]
+
       - name: "Download release artifacts"
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
-          mkdir -p release-${RELEASE_TAG}
-          gh release download ${RELEASE_TAG} \
-            --repo ${GH_REPO} \
-            --dir release-${RELEASE_TAG}
+          set -euo pipefail
+          release_id="$(gh api --paginate --slurp "repos/$GH_REPO/releases" |
+            jq -er --arg tag "$RELEASE_TAG" '[.[][] | select(.tag_name == $tag)] |
+              if length == 1 and .[0].draft == true and (.[0].id | type == "number")
+              then .[0].id else error("Expected exactly one draft release") end')"
+          gh api --paginate --slurp "repos/$GH_REPO/releases/$release_id/assets" > "$RUNNER_TEMP/release-assets.json"
+          jq -er '
+            if type == "array" and length > 0 and all(.[]; type == "array") and
+              ([.[][]] | length > 0 and
+                all(.[]; (.id | type == "number" and . > 0 and floor == .) and
+                  (.name | type == "string" and test("^[A-Za-z0-9_][A-Za-z0-9._+-]*$"))) and
+                (map(.id) | unique | length) == length and
+                (map(.name) | unique | length) == length)
+            then .[][] | [(.id | tostring), .name] | @tsv
+            else error("Invalid release asset metadata") end
+          ' "$RUNNER_TEMP/release-assets.json" > "$RUNNER_TEMP/release-asset-downloads.tsv"
+          mkdir release-assets
+          while IFS=$'\t' read -r asset_id name; do
+            gh api -H 'Accept: application/octet-stream' \
+              "repos/$GH_REPO/releases/assets/$asset_id" > "release-assets/$name"
+          done < "$RUNNER_TEMP/release-asset-downloads.tsv"
+
+      - name: "Check draft assets against build"
+        env:
+          RELEASE_TAG: ${{ inputs.release-tag }}
+          ASSET_MANIFEST: ${{ inputs.asset-manifest }}
+        run: |
+          set -euo pipefail
+          build_names="$(jq -cn --arg version "${RELEASE_TAG#v}" '
+            [("linux","darwin","windows") as $os | ("amd64","arm64") as $arch |
+              "mikrotik-fleet-autopilot_\($version)_\($os)_\($arch)" +
+              (if $os == "windows" then ".exe" else "" end)] +
+              ["checksums.txt","checksums.txt.sig"] | sort')"
+          jq -e --argjson expected "$build_names" '
+            type == "object" and (keys == $expected) and
+            all(.[]; type == "string" and test("^[0-9a-f]{64}$"))' <<< "$ASSET_MANIFEST" >/dev/null
+          [[ "$ASSET_MANIFEST" == "$(jq -cS . <<< "$ASSET_MANIFEST")" ]]
+          expected="$(jq -cn --argjson names "$build_names" --arg tag "$RELEASE_TAG" '
+            $names + ["release-\($tag).provenance.intoto.jsonl", "release-\($tag).vsa.intoto.jsonl"] | sort')"
+          jq -e --argjson expected "$expected" '
+            type == "array" and length > 0 and all(.[]; type == "array") and
+            all(.[][]; type == "object" and .state == "uploaded" and (.name | type == "string")) and
+            ([.[][] | .name] | sort) == $expected' "$RUNNER_TEMP/release-assets.json" >/dev/null
+          shopt -s nullglob dotglob
+          files=(release-assets/*)
+          names=()
+          for file in "${files[@]}"; do
+            [[ -f "$file" && ! -L "$file" ]]
+            names+=("${file##*/}")
+          done
+          actual="$(jq -cn '$ARGS.positional | sort' --args "${names[@]}")"
+          [[ "$actual" == "$expected" ]]
+          jq -r 'to_entries[] | "\(.value)  \(.key)"' <<< "$ASSET_MANIFEST" > "$RUNNER_TEMP/build-manifest.txt"
+          (cd release-assets && sha256sum --check --strict "$RUNNER_TEMP/build-manifest.txt")
 
       - name: "Verify release artifacts attestation"
         env:
@@ -53,16 +116,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release-tag }}
           RELEASE_COMMIT: ${{ inputs.release-commit }}
+          ASSET_MANIFEST: ${{ inputs.asset-manifest }}
         run: |
-          SOURCE_COMMIT=${RELEASE_COMMIT}
-          APPROVED_SIGNER_DIGEST=${RELEASE_COMMIT}
-          for FILE in ./release-${RELEASE_TAG}/* ; do
-            [[ "$FILE" == *.provenance.intoto.jsonl ]] && continue # Skip provenance files
-            [[ "$FILE" == *.vsa.intoto.jsonl ]] && continue # Skip VSA files
-            gh attestation verify ${FILE} \
-              --repo $GH_REPO \
-              --signer-workflow $GH_REPO/.github/workflows/release-attest.yml \
-              --signer-digest ${APPROVED_SIGNER_DIGEST} \
-              --source-ref "refs/tags/${RELEASE_TAG}" --source-digest ${SOURCE_COMMIT} \
-              --deny-self-hosted-runners --bundle ./release-${RELEASE_TAG}/release-${RELEASE_TAG}.provenance.intoto.jsonl || exit 1
-          done
+          set -euo pipefail
+          names="$(jq -er 'keys[]' <<< "$ASSET_MANIFEST")"
+          [[ -n "$names" ]]
+          while IFS= read -r name; do
+            gh attestation verify "./release-assets/$name" \
+              --repo "$GH_REPO" \
+              --signer-workflow "$GH_REPO/.github/workflows/release-attest.yml" \
+              --signer-digest "$RELEASE_COMMIT" \
+              --source-ref "refs/tags/$RELEASE_TAG" --source-digest "$RELEASE_COMMIT" \
+              --deny-self-hosted-runners --bundle "./release-assets/release-$RELEASE_TAG.provenance.intoto.jsonl"
+          done <<< "$names"

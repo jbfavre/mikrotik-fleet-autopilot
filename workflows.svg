@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+  <title id="title">GitHub Actions workflow overview</title>
+  <desc id="desc">Release, verification, CI, security, and Dependabot workflow relationships and trust boundaries.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#475569"/>
+    </marker>
+    <style>
+      .box { fill:#f8fafc; stroke:#334155; stroke-width:2; rx:10; }
+      .trusted { fill:#ecfeff; stroke:#0891b2; }
+      .sensitive { fill:#fff7ed; stroke:#ea580c; }
+      .automation { fill:#eef2ff; stroke:#4f46e5; }
+      .title { font:700 18px sans-serif; fill:#0f172a; }
+      .text { font:14px sans-serif; fill:#334155; }
+      .small { font:12px sans-serif; fill:#475569; }
+      .edge { stroke:#475569; stroke-width:2; fill:none; marker-end:url(#arrow); }
+      .boundary { stroke:#64748b; stroke-width:2; stroke-dasharray:8 6; fill:none; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="720" fill="#ffffff"/>
+  <text x="600" y="36" text-anchor="middle" class="title" style="font-size:24px">Repository workflow and release trust boundary</text>
+
+  <rect x="40" y="80" width="260" height="110" class="box"/>
+  <text x="170" y="108" text-anchor="middle" class="title">go.yml</text>
+  <text x="170" y="135" text-anchor="middle" class="text">Push/main or PR</text>
+  <text x="170" y="158" text-anchor="middle" class="small">Build • fmt • vet • tests • fuzz</text>
+
+  <rect x="40" y="220" width="260" height="110" class="box"/>
+  <text x="170" y="248" text-anchor="middle" class="title">dependency-review.yml</text>
+  <text x="170" y="275" text-anchor="middle" class="text">Pull request</text>
+  <text x="170" y="298" text-anchor="middle" class="small">contents: read</text>
+
+  <rect x="40" y="360" width="260" height="110" class="automation"/>
+  <text x="170" y="388" text-anchor="middle" class="title">auto-merge.yml</text>
+  <text x="170" y="415" text-anchor="middle" class="text">pull_request_target</text>
+  <text x="170" y="438" text-anchor="middle" class="small">GitHub Actions patch/minor only</text>
+
+  <rect x="40" y="500" width="260" height="110" class="box"/>
+  <text x="170" y="528" text-anchor="middle" class="title">Scorecard + SLSA Source</text>
+  <text x="170" y="555" text-anchor="middle" class="text">schedule / push / branch rule</text>
+  <text x="170" y="578" text-anchor="middle" class="small">Source on main / non-v tags</text>
+
+  <rect x="390" y="80" width="300" height="150" class="box sensitive"/>
+  <text x="540" y="108" text-anchor="middle" class="title">release.yml: build job</text>
+  <text x="540" y="136" text-anchor="middle" class="text">Tag v* • source job succeeds first</text>
+  <text x="540" y="159" text-anchor="middle" class="small">GPG key + release token</text>
+  <text x="540" y="182" text-anchor="middle" class="small">6 binaries + checksums.txt + .sig</text>
+  <text x="540" y="205" text-anchor="middle" class="small">Output: exact SHA-256 build manifest</text>
+
+  <rect x="390" y="300" width="300" height="150" class="box trusted"/>
+  <text x="540" y="328" text-anchor="middle" class="title">release-attest.yml</text>
+  <text x="540" y="356" text-anchor="middle" class="text">Download draft; exact-match assets</text>
+  <text x="540" y="379" text-anchor="middle" class="small">Contents write • OIDC • attestations write</text>
+  <text x="540" y="402" text-anchor="middle" class="small">Attest build assets; upload 2 bundles</text>
+  <text x="540" y="425" text-anchor="middle" class="small">Fail closed on missing/extra/changed/stale</text>
+
+  <rect x="390" y="520" width="300" height="150" class="box trusted"/>
+  <text x="540" y="548" text-anchor="middle" class="title">release-verify.yml</text>
+  <text x="540" y="576" text-anchor="middle" class="text">Download draft; exact-match again</text>
+  <text x="540" y="599" text-anchor="middle" class="small">contents: read • local --bundle</text>
+  <text x="540" y="622" text-anchor="middle" class="small">Verify provenance for 8 build assets</text>
+  <text x="540" y="645" text-anchor="middle" class="small">Bundles are outside the subject set</text>
+
+  <rect x="800" y="80" width="350" height="150" class="box"/>
+  <text x="975" y="108" text-anchor="middle" class="title">Draft release</text>
+  <text x="975" y="136" text-anchor="middle" class="text">Existing release: refuse overwrite</text>
+  <text x="975" y="159" text-anchor="middle" class="small">Failed builds/checks may leave a draft</text>
+  <text x="975" y="182" text-anchor="middle" class="small">Attest: 8 build assets; verify: 8 + 2 bundles</text>
+  <text x="975" y="205" text-anchor="middle" class="small">Never publish without successful review/checks</text>
+
+  <rect x="800" y="300" width="350" height="150" class="box"/>
+  <text x="975" y="328" text-anchor="middle" class="title">Trust limits</text>
+  <text x="975" y="356" text-anchor="middle" class="text">Checks bind draft assets at those times</text>
+  <text x="975" y="379" text-anchor="middle" class="small">Not a protection from compromised build/workflow</text>
+  <text x="975" y="402" text-anchor="middle" class="small">Not a protection from later release edits</text>
+  <text x="975" y="425" text-anchor="middle" class="small">No SLSA build-level claim</text>
+
+  <rect x="800" y="520" width="350" height="150" class="automation"/>
+  <text x="975" y="548" text-anchor="middle" class="title">Dependabot policy</text>
+  <text x="975" y="576" text-anchor="middle" class="text">Author: dependabot[bot]</text>
+  <text x="975" y="599" text-anchor="middle" class="small">github_actions ecosystem</text>
+  <text x="975" y="622" text-anchor="middle" class="small">semver-patch or semver-minor only</text>
+  <text x="975" y="645" text-anchor="middle" class="small">Major/unknown: fail closed</text>
+
+  <path d="M690,155 L800,155" class="edge"/>
+  <path d="M690,375 L800,375" class="edge"/>
+  <path d="M690,595 L800,595" class="edge"/>
+  <path d="M540,230 L540,300" class="edge"/>
+  <text x="555" y="267" class="small">trusted manifest input</text>
+  <path d="M540,450 L540,520" class="edge"/>
+  <text x="555" y="487" class="small">independent recheck</text>
+
+  <rect x="350" y="260" width="380" height="440" class="boundary"/>
+  <text x="365" y="282" class="small">Reusable release trust boundary</text>
+</svg>

@@ -4,6 +4,7 @@ on:
   workflow_call:
   push:
     branches: [ "main" ]
+    tags: ['**', '!v*']"
   workflow_call:
 permissions: {}
 

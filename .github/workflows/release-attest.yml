@@ -40,8 +40,8 @@ jobs:
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
           mkdir -p dist
-          gh release download "$RELEASE_TAG" \
-            --repo "$GH_REPO" \
+          gh release download "${RELEASE_TAG}" \
+            --repo "${GH_REPO}" \
             --dir dist
 
       - name: "Generate & attest provenance file"
@@ -72,7 +72,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.release-tag }}
           VSA: ${{ steps.vsa.outputs.vsa }}
         run: |
-          jq '.predicate' ${VSA} > "release-${RELEASE_TAG}.vsa.predicate.json"
+          jq '.predicate' "${VSA}" > "release-${RELEASE_TAG}.vsa.predicate.json"
 
       - name: "Attest VSA predicate"
         id: attest-vsa
@@ -90,7 +90,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
-          cp -- "$PROVENANCE_PATH" release-"$RELEASE_TAG".provenance.intoto.jsonl
-          cp -- "$VSA_PATH" release-"$RELEASE_TAG".vsa.intoto.jsonl
-          gh release upload "$RELEASE_TAG" release-"$RELEASE_TAG".provenance.intoto.jsonl
-          gh release upload "$RELEASE_TAG" release-"$RELEASE_TAG".vsa.intoto.jsonl
+          cp -- "${PROVENANCE_PATH}" "release-${RELEASE_TAG}.provenance.intoto.jsonl"
+          cp -- "${VSA_PATH}" "release-${RELEASE_TAG}.vsa.intoto.jsonl"
+          gh release upload "$RELEASE_TAG" "release-${RELEASE_TAG}.provenance.intoto.jsonl"
+          gh release upload "$RELEASE_TAG" "release-${RELEASE_TAG}.vsa.intoto.jsonl"

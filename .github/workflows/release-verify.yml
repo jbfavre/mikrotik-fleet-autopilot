@@ -16,9 +16,7 @@ jobs:
   attest:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: read
 
     steps:
       - name: "Harden the runner (Block policy enabled)"

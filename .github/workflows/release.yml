@@ -141,8 +141,20 @@ jobs:
       id-token: write
       attestations: write
 
-  verify:
+  publish-release:
     needs: attest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: "Publish release"
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release edit "${RELEASE_TAG}" --draft=false
+
+  verify:
+    needs: publish-release
     uses: ./.github/workflows/release-verify.yml
     with:
       release-tag: ${{ github.ref_name }}

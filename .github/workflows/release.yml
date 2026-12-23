@@ -65,8 +65,8 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          tags="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')"
-          if grep -Fxq -- "$RELEASE_TAG" <<< "$tags"; then
+          tags="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[].tag_name')"
+          if grep -Fxq -- "${RELEASE_TAG}" <<< "$tags"; then
             echo "A release for this tag already exists; refusing to overwrite it." >&2
             exit 1
           fi
@@ -80,8 +80,8 @@ jobs:
         run: |
           set -euo pipefail
           # 1. Configure gpg-agent to allow passphrase caching and prevent expiration during the job
-          mkdir -m 700 -- "$GNUPGHOME"
-          cat <<EOF >> "$GNUPGHOME/gpg-agent.conf"
+          mkdir -m 700 -- "${GNUPGHOME}"
+          cat <<EOF >> "${GNUPGHOME}/gpg-agent.conf"
           allow-preset-passphrase
           default-cache-ttl 7200
           max-cache-ttl 7200
@@ -90,21 +90,21 @@ jobs:
 
           # 2. Import the private key (supports plain ASCII-armored or Base64-encoded secrets)
           if grep -q "BEGIN PGP PRIVATE KEY BLOCK" <<< "$GPG_PRIVATE_KEY"; then
-            echo "$GPG_PRIVATE_KEY" | gpg --batch --yes --import
+            echo "${GPG_PRIVATE_KEY}" | gpg --batch --yes --import
           else
-            echo "$GPG_PRIVATE_KEY" | base64 --decode | gpg --batch --yes --import
+            echo "${GPG_PRIVATE_KEY}" | base64 --decode | gpg --batch --yes --import
           fi
 
           # 3. Extract the fingerprint and keygrips (primary key + signing subkeys)
           FINGERPRINT=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')
-          test -n "$FINGERPRINT"
-          echo "fingerprint=$FINGERPRINT" >> "$GITHUB_OUTPUT"
-          echo "GPG_FINGERPRINT=$FINGERPRINT" >> "$GITHUB_ENV"
+          test -n "${FINGERPRINT}"
+          echo "fingerprint=${FINGERPRINT}" >> "${GITHUB_OUTPUT}"
+          echo "GPG_FINGERPRINT=${FINGERPRINT}" >> "${GITHUB_ENV}"
 
           # 4. Pre-seed the passphrase for all imported keygrips so later steps won't prompt
-          if [ -n "$GPG_PASSPHRASE" ]; then
+          if [ -n "${GPG_PASSPHRASE}" ]; then
             for KEYGRIP in $(gpg --list-secret-keys --with-colons | awk -F: '/^grp:/ {print $10}'); do
-              echo "$GPG_PASSPHRASE" | /usr/lib/gnupg/gpg-preset-passphrase --preset "$KEYGRIP"
+              echo "${GPG_PASSPHRASE}" | /usr/lib/gnupg/gpg-preset-passphrase --preset "${KEYGRIP}"
             done
           fi
 
@@ -126,9 +126,9 @@ jobs:
           GNUPGHOME: ${{ runner.temp }}/release-signing-gnupg
         run: |
           set -euo pipefail
-          if [[ -d "$GNUPGHOME" && ! -L "$GNUPGHOME" ]]; then
+          if [[ -d "${GNUPGHOME}" && ! -L "${GNUPGHOME}" ]]; then
             gpgconf --kill all || true
-            rm -rf -- "$GNUPGHOME"
+            rm -rf -- "${GNUPGHOME}"
           fi
 
   attest:

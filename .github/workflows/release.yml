@@ -98,7 +98,9 @@ jobs:
           # 3. Extract the fingerprint and keygrips (primary key + signing subkeys)
           FINGERPRINT=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')
           test -n "$FINGERPRINT"
+          # shellcheck disable=SC2086
           echo "fingerprint=$FINGERPRINT" >> "$GITHUB_OUTPUT"
+          # shellcheck disable=SC2086
           echo "GPG_FINGERPRINT=$FINGERPRINT" >> "$GITHUB_ENV"
 
           # 4. Pre-seed the passphrase for all imported keygrips so later steps won't prompt

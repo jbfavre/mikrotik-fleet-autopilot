@@ -153,7 +153,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          gh release edit "${RELEASE_TAG}" --draft=false
+          gh release edit "${RELEASE_TAG}" --repo "${GH_REPO}" --draft=false
 
   verify:
     needs: publish-release

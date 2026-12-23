@@ -142,7 +142,7 @@ jobs:
       attestations: write
 
   publish-release:
-    needs: attest
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -156,10 +156,10 @@ jobs:
           gh release edit "${RELEASE_TAG}" --repo "${GH_REPO}" --draft=false
 
   verify:
-    needs: publish-release
+    needs: attest
     uses: ./.github/workflows/release-verify.yml
     with:
       release-tag: ${{ github.ref_name }}
       release-commit: ${{ github.sha }}
     permissions:
-      contents: read
+      contents: write

@@ -16,7 +16,7 @@ jobs:
   verify-release:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
 
     steps:
       - name: "Harden the runner (Block policy enabled)"

@@ -141,6 +141,15 @@ jobs:
       id-token: write
       attestations: write
 
+  verify:
+    needs: attest
+    uses: ./.github/workflows/release-verify.yml
+    with:
+      release-tag: ${{ github.ref_name }}
+      release-commit: ${{ github.sha }}
+    permissions:
+      contents: write
+
   publish-release:
     needs: verify
     runs-on: ubuntu-latest
@@ -154,12 +163,3 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           gh release edit "${RELEASE_TAG}" --repo "${GH_REPO}" --draft=false
-
-  verify:
-    needs: attest
-    uses: ./.github/workflows/release-verify.yml
-    with:
-      release-tag: ${{ github.ref_name }}
-      release-commit: ${{ github.sha }}
-    permissions:
-      contents: write

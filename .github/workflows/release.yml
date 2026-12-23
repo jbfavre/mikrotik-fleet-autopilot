@@ -76,10 +76,12 @@ jobs:
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          GNUPGHOME: ${{ runner.temp }}/release-signing-gnupg
         run: |
+          set -euo pipefail
           # 1. Configure gpg-agent to allow passphrase caching and prevent expiration during the job
-          mkdir -p ~/.gnupg && chmod 700 ~/.gnupg
-          cat <<EOF >> ~/.gnupg/gpg-agent.conf
+          mkdir -m 700 -- "$GNUPGHOME"
+          cat <<EOF >> "$GNUPGHOME/gpg-agent.conf"
           allow-preset-passphrase
           default-cache-ttl 7200
           max-cache-ttl 7200
@@ -95,10 +97,9 @@ jobs:
 
           # 3. Extract the fingerprint and keygrips (primary key + signing subkeys)
           FINGERPRINT=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')
-          # shellcheck disable=SC2086
-          echo "fingerprint=$FINGERPRINT" >> ${GITHUB_OUTPUT}
-          # shellcheck disable=SC2086
-          echo "GPG_FINGERPRINT=$FINGERPRINT" >> ${GITHUB_ENV}
+          test -n "$FINGERPRINT"
+          echo "fingerprint=$FINGERPRINT" >> "$GITHUB_OUTPUT"
+          echo "GPG_FINGERPRINT=$FINGERPRINT" >> "$GITHUB_ENV"
 
           # 4. Pre-seed the passphrase for all imported keygrips so later steps won't prompt
           if [ -n "$GPG_PASSPHRASE" ]; then
@@ -116,12 +117,16 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
           GPG_FINGERPRINT: ${{ vars.GPG_FINGERPRINT }}
+          GNUPGHOME: ${{ runner.temp }}/release-signing-gnupg
 
       - name: "Remove signing key"
         if: always()
         shell: bash
+        env:
+          GNUPGHOME: ${{ runner.temp }}/release-signing-gnupg
         run: |
-          if [[ -n "${GNUPGHOME:-}" ]]; then
+          set -euo pipefail
+          if [[ -d "$GNUPGHOME" && ! -L "$GNUPGHOME" ]]; then
             gpgconf --kill all || true
             rm -rf -- "$GNUPGHOME"
           fi
@@ -143,6 +148,4 @@ jobs:
       release-tag: ${{ github.ref_name }}
       release-commit: ${{ github.sha }}
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: read

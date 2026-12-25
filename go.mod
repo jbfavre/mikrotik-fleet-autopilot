@@ -8,7 +8,7 @@ require (
 	github.com/urfave/cli/v3 v3.15.2
 	golang.org/x/crypto v0.62.0
 	golang.org/x/term v0.49.0
-	gonum.org/v1/gonum v0.17.0
+	gonum.org/v1/gonum v0.18.0
 )
 
 require (
